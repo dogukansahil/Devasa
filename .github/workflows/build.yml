@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: GPL-3.0-only
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows (MSVC)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refuse files that must not be in the repository
+        shell: bash
+        run: |
+          # Screenshots, recordings, logs, dumps and binaries never belong here;
+          # the only image is the generated cover.
+          bad=$(git ls-files | grep -iE '\.(png|jpe?g|gif|bmp|webp|heic|ico|mp4|mov|webm|mkv|log|dmp|etl|exe|dll|obj|pdb|zip|7z)$' | grep -vxF 'docs/images/cover.png' || true)
+          if [ -n "$bad" ]; then echo "These files must not be committed:"; echo "$bad"; exit 1; fi
+      - name: Build and test
+        shell: cmd
+        run: build.bat release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Devasa-windows-x64
+          path: build/windows/Devasa.exe
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Write the release notes from CHANGELOG.md
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          awk -v v="$ver" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on && /^\[[^]]*\]: / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "CHANGELOG.md has no section for $ver" >&2
+            exit 1
+          fi
+          cat >> notes.md <<NOTES
+
+          ## How to install or update
+
+          Download \`Devasa.exe\` below and run it. Choose *Install Devasa* to install it for all users, or *Run without installing* to use it as a portable app. Installing over an older Devasa replaces it and keeps your settings.
+
+          Full history: [CHANGELOG.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md).
+          NOTES
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/Devasa.exe
+          --repo "$GITHUB_REPOSITORY" --title "Devasa $GITHUB_REF_NAME" --notes-file notes.md --latest

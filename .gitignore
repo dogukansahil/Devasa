@@ -1,0 +1,59 @@
+# Build outputs (Windows and Linux never mix)
+build/
+dist/
+*.exe
+*.dll
+*.obj
+*.o
+*.pdb
+*.ilk
+*.res
+*.exp
+*.lib
+
+# Screenshots, recordings, logs and crash dumps never belong in the repository.
+# The only image is docs/images/cover.png, drawn by tools/mkcover.c.
+*.png
+!docs/images/cover.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+*.webp
+*.heic
+*.ico
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.log
+*.dmp
+*.etl
+*.har
+screenshots/
+captures/
+
+# Archives
+*.zip
+*.7z
+*.rar
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE / tools
+.vscode/
+.vs/
+.idea/
+.claude/
+*.local
+
+# Secrets / env
+.env
+*.env
+*.key
+*.pem
+*.pfx
+*.p12

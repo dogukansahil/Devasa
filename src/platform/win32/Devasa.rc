@@ -1,0 +1,46 @@
+/*
+ * Devasa - control your PC from a phone or tablet browser
+ * Copyright (C) 2026 Dogukan Sahil and Devasa contributors
+ * SPDX-License-Identifier: GPL-3.0-only
+ *
+ * Resources: the icon (drawn by tools/mkicon.c), the manifest, the license
+ * (written next to the installed copy) and the version information.
+ */
+#include <windows.h>
+#include "resource.h"
+#include "version.h"
+
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+
+IDI_APP     ICON    "Devasa.ico"
+1           24      "Devasa.manifest"
+IDR_LICENSE RCDATA  "..\\..\\..\\LICENSE"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION    RC_VERSION_RC
+ PRODUCTVERSION RC_VERSION_RC
+ FILEFLAGSMASK  VS_FFI_FILEFLAGSMASK
+ FILEFLAGS      0
+ FILEOS         VOS_NT_WINDOWS32
+ FILETYPE       VFT_APP
+ FILESUBTYPE    VFT2_UNKNOWN
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "Devasa contributors"
+            VALUE "FileDescription",  "Devasa"
+            VALUE "FileVersion",      RC_VERSION_STR
+            VALUE "InternalName",     "Devasa"
+            VALUE "LegalCopyright",   "Copyright (C) 2026 Dogukan Sahil and Devasa contributors. GPL-3.0-only."
+            VALUE "OriginalFilename", "Devasa.exe"
+            VALUE "ProductName",      "Devasa"
+            VALUE "ProductVersion",   RC_VERSION_STR
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

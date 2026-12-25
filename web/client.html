@@ -1,0 +1,2264 @@
+<!doctype html>
+<!--
+  Devasa - control your PC from a phone or tablet browser
+  Copyright (C) 2026 Dogukan Sahil and Devasa contributors
+  SPDX-License-Identifier: GPL-3.0-only
+
+  The page phones, tablets and laptops open. One file, no outside code: the
+  engine serves it from memory and replaces the version and name markers.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-visual">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="@NAME@">
+<meta name="format-detection" content="telephone=no">
+<title>@NAME@</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" type="image/png" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<style>
+:root {
+  color-scheme: dark;
+  --glass: rgba(22, 24, 30, .78);
+  --glass2: rgba(30, 33, 41, .92);
+  --line: rgba(255, 255, 255, .09);
+  --text: #EEF1F5;
+  --muted: #9AA3B2;
+  --accent: #6AA6FF;
+  --accent2: #3378F5;
+  --warn: #FBBF24;
+  --danger: #F87171;
+  --ok: #34D399;
+  --st: env(safe-area-inset-top, 0px);
+  --sr: env(safe-area-inset-right, 0px);
+  --sb: env(safe-area-inset-bottom, 0px);
+  --sl: env(safe-area-inset-left, 0px);
+  --ease: cubic-bezier(.2, .8, .2, 1);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #000; }
+body {
+  position: fixed; inset: 0;
+  overscroll-behavior: none;
+  color: var(--text);
+  font: 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+  touch-action: none;
+}
+button {
+  font: inherit; color: inherit; border: 0; background: none; padding: 0; margin: 0;
+  cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none;
+}
+button:focus { outline: none; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg { display: block; }
+.ic { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+#stage { position: fixed; inset: 0; overflow: hidden; touch-action: none; background: #000; }
+#stage.mouse { cursor: none; }
+#video {
+  position: absolute; left: 0; top: 0; width: 0; height: 0;
+  transform-origin: 0 0; object-fit: fill; pointer-events: none; background: #000;
+}
+#cursor {
+  position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0;
+  will-change: transform; display: none; max-width: none;
+}
+.fx {
+  position: absolute; left: 0; top: 0; width: 44px; height: 44px; margin: -22px 0 0 -22px;
+  border-radius: 50%; pointer-events: none; border: 2px solid rgba(255, 255, 255, .8);
+  animation: fx .34s var(--ease) forwards;
+}
+@keyframes fx { from { transform: scale(.35); opacity: .9; } to { transform: scale(1.15); opacity: 0; } }
+#hold {
+  position: absolute; left: 0; top: 0; width: 64px; height: 64px; margin: -32px 0 0 -32px;
+  border-radius: 50%; pointer-events: none; display: none;
+  border: 3px solid var(--accent); background: rgba(106, 166, 255, .12);
+}
+#hold.long { border-color: var(--warn); background: rgba(251, 191, 36, .14); }
+#hold.show { display: block; animation: holdin .18s var(--ease); }
+@keyframes holdin { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+
+#pill {
+  position: fixed; top: calc(var(--st) + 8px); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 10px; border-radius: 999px;
+  background: var(--glass); border: 1px solid var(--line); font-size: 13px; font-weight: 600;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); z-index: 30;
+  transition: opacity .25s, transform .25s; white-space: nowrap; max-width: calc(100% - 24px);
+}
+#pill.hide { opacity: 0; pointer-events: none; transform: translate(-50%, -10px); }
+#pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+#pill.ok i { background: var(--ok); }
+#pill.busy i { background: var(--warn); animation: pulse 1s ease-in-out infinite; }
+#pill.err i { background: var(--danger); }
+@keyframes pulse { 50% { opacity: .3; } }
+
+#stats {
+  position: fixed; top: calc(var(--st) + 8px); left: calc(var(--sl) + 8px); margin: 0;
+  padding: 6px 8px; border-radius: 8px; background: rgba(0, 0, 0, .6); color: #D5E5FF;
+  font: 11px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  pointer-events: none; white-space: pre; z-index: 25;
+}
+#zoom {
+  position: fixed; top: calc(var(--st) + 8px); right: calc(var(--sr) + 8px); z-index: 25;
+  height: 32px; padding: 0 12px; border-radius: 16px; font-size: 13px; font-weight: 700;
+  background: var(--glass); border: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+#toast {
+  position: fixed; left: 50%; top: calc(var(--st) + 48px); transform: translateX(-50%);
+  max-width: min(420px, calc(100% - 32px)); padding: 10px 14px; border-radius: 14px;
+  background: var(--glass2); border: 1px solid var(--line); font-size: 14px; text-align: center;
+  z-index: 45; transition: opacity .25s; pointer-events: none;
+}
+#toast.hide { opacity: 0; }
+
+#handle {
+  position: fixed; left: 0; top: 0; display: flex; flex-direction: column; gap: 2px; padding: 3px;
+  border-radius: 25px; background: rgba(28, 31, 38, .55); border: 1px solid rgba(255, 255, 255, .2);
+  z-index: 22; touch-action: none; color: #fff; -webkit-user-select: none; user-select: none;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  transition: opacity .2s; opacity: .8; will-change: transform;
+}
+#handle.dragging { opacity: 1; box-shadow: 0 8px 24px rgba(0, 0, 0, .5); }
+#handle.hide { opacity: 0; pointer-events: none; }
+#handle .fb { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: #fff; touch-action: none; }
+#handle .fb:active { background: rgba(255, 255, 255, .14); }
+#handle .fb.on { background: rgba(255, 255, 255, .18); }
+#handle svg { width: 22px; height: 22px; }
+#handle .fb .alt { display: none; }
+#handle .fb.on .alt { display: block; }
+#handle .fb.on .main { display: none; }
+
+#bar {
+  position: fixed; left: 50%; bottom: calc(var(--sb) + 12px); transform: translateX(-50%);
+  display: flex; gap: 2px; padding: 5px; border-radius: 22px; z-index: 20;
+  background: var(--glass); border: 1px solid var(--line);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
+  transition: transform .22s var(--ease), opacity .22s;
+}
+#bar.hide { transform: translate(-50%, calc(100% + 30px + var(--sb))); opacity: 0; pointer-events: none; }
+.tb { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; position: relative; }
+.tb svg { width: 24px; height: 24px; }
+.tb:active { background: rgba(255, 255, 255, .12); }
+.tb.on { color: var(--accent); }
+.tb .alt { display: none; }
+.tb.on .alt { display: block; }
+.tb.on .main { display: none; }
+
+#scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, .28); z-index: 38; display: none; touch-action: none; }
+#scrim.show { display: block; }
+.sheet {
+  position: fixed; left: 50%; bottom: 0; width: min(560px, 100%); max-height: min(80dvh, 660px);
+  transform: translate(-50%, 0); z-index: 40;
+  background: rgba(20, 22, 28, .94); border: 1px solid var(--line); border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  padding: 8px calc(14px + var(--sr)) calc(14px + var(--sb)) calc(14px + var(--sl));
+  overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y;
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  transition: transform .24s var(--ease), visibility 0s;
+}
+.sheet.hide { transform: translate(-50%, 105%); visibility: hidden; transition: transform .24s var(--ease), visibility 0s .24s; }
+.grip { width: 36px; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .25); margin: 2px auto 4px; }
+.sheet h2 {
+  font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted);
+  margin: 14px 4px 8px; font-weight: 650;
+}
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 8px; }
+.tile {
+  min-height: 58px; border-radius: 14px; background: rgba(255, 255, 255, .06); border: 1px solid var(--line);
+  padding: 8px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; text-align: center; touch-action: pan-y;
+}
+.tile b { font-weight: 600; font-size: 14px; }
+.tile small { font-size: 11px; color: var(--muted); }
+.tile:active, .tile.held { background: rgba(106, 166, 255, .24); }
+.tile.warn b { color: #FCA5A5; }
+.seg { display: flex; background: rgba(255, 255, 255, .06); border-radius: 12px; padding: 3px; gap: 3px; }
+.seg button { flex: 1; min-width: 0; height: 38px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.seg button.on { background: var(--accent2); color: #fff; }
+.list button {
+  display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 46px; padding: 0 12px; border-radius: 12px; text-align: left; font-size: 14px;
+}
+.list button.on { background: rgba(106, 166, 255, .16); color: var(--accent); }
+.row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 50px; padding: 2px 4px; border-bottom: 1px solid var(--line);
+}
+.row:last-child { border-bottom: 0; }
+.row span small { display: block; color: var(--muted); font-size: 12px; }
+.sw { width: 50px; height: 30px; border-radius: 15px; background: rgba(255, 255, 255, .16); position: relative; flex: none; transition: background .2s; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .2s var(--ease); }
+.sw.on { background: var(--accent2); }
+.sw.on::after { transform: translateX(20px); }
+input[type=range] { width: 46%; accent-color: var(--accent2); touch-action: none; height: 30px; margin: 0; }
+.foot { color: var(--muted); font-size: 12px; text-align: center; margin: 16px 0 2px; }
+
+#keybar {
+  position: fixed; left: 0; right: 0; top: 0; z-index: 35; display: none; flex-direction: column; gap: 5px;
+  padding: 6px calc(6px + var(--sr)) 6px calc(6px + var(--sl));
+  background: rgba(18, 20, 26, .95); border-top: 1px solid var(--line); touch-action: none;
+}
+#keybar.show { display: flex; }
+#keybar .kr { display: flex; gap: 5px; }
+#keybar .kr[hidden] { display: none; }
+.k {
+  flex: 1 1 0; min-width: 0; height: 40px; border-radius: 9px; background: rgba(255, 255, 255, .1);
+  font-size: 13px; font-weight: 600; display: grid; place-items: center; white-space: nowrap; overflow: hidden;
+}
+.k svg { width: 18px; height: 18px; }
+.k.down { background: rgba(255, 255, 255, .28); }
+.k.on { background: var(--accent2); color: #fff; }
+.k.lock { background: #fff; color: #0B1020; }
+
+#kbd {
+  position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0; border: 0; padding: 0; margin: 0;
+  resize: none; overflow: hidden; font-size: 16px; color: transparent; background: transparent;
+  caret-color: transparent; z-index: 0; -webkit-user-select: text; user-select: text;
+}
+
+#msg {
+  position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+  padding: 24px; z-index: 50; background: rgba(0, 0, 0, .55);
+}
+#msg.show { display: flex; }
+.card {
+  max-width: 380px; width: 100%; background: var(--glass2); border: 1px solid var(--line);
+  border-radius: 20px; padding: 22px; text-align: center;
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+}
+.card h3 { margin: 0 0 8px; font-size: 19px; font-weight: 650; }
+.card p { margin: 0 0 18px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.card .btns { display: flex; gap: 10px; justify-content: center; }
+.btn { height: 44px; padding: 0 18px; border-radius: 12px; background: var(--accent2); color: #fff; font-weight: 600; flex: 1; max-width: 170px; }
+.btn.ghost { background: rgba(255, 255, 255, .1); color: var(--text); }
+.btn.danger { background: #B4232F; }
+.btn[hidden] { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="video" muted playsinline webkit-playsinline autoplay disablepictureinpicture disableremoteplayback></video>
+  <img id="cursor" alt="">
+  <div id="hold"></div>
+</div>
+
+<div id="pill" class="busy" role="status" aria-live="polite"><i></i><span id="pilltext">Connecting</span></div>
+<pre id="stats" hidden></pre>
+<button id="zoom" type="button" hidden>1.0x</button>
+<div id="toast" class="hide" role="status"></div>
+
+<div id="handle" role="toolbar" aria-label="Quick controls">
+  <button type="button" class="fb" id="fMode" aria-label="Switch to trackpad mode">
+    <svg class="ic main" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10"/><path d="M12 9.5a1.5 1.5 0 0 1 3 0V11"/><path d="M15 10.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.6a5 5 0 0 1-4.2-2.3L5 15.2a1.4 1.4 0 0 1 2.2-1.7L9 15"/></svg>
+    <svg class="ic alt" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 15h18M12 15v5"/></svg>
+  </button>
+  <button type="button" class="fb" id="fKbd" aria-label="Open keyboard">
+    <svg class="ic main" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6.5 14h.01M17.5 14h.01M9.5 14h5"/></svg>
+    <svg class="ic alt" viewBox="0 0 24 24"><rect x="2.5" y="3.5" width="19" height="11" rx="2.5"/><path d="M7 9h10M8.5 18.5l3.5 2.5 3.5-2.5"/></svg>
+  </button>
+  <button type="button" class="fb" id="fKeys" aria-label="Show special keys">
+    <svg class="ic" viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="19" height="11" rx="2.5"/><path d="M8.5 13.5l3.5-3.5 3.5 3.5"/></svg>
+  </button>
+  <button type="button" class="fb" id="fMore" aria-label="Show controls">
+    <svg viewBox="0 0 24 24" class="ic"><circle cx="6" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18" cy="12" r="1.3"/></svg>
+  </button>
+</div>
+
+<nav id="bar" class="hide" aria-label="Controls">
+  <button class="tb" id="bMode" type="button" aria-label="Switch to trackpad mode">
+    <svg class="ic main" viewBox="0 0 24 24"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10"/><path d="M12 9.5a1.5 1.5 0 0 1 3 0V11"/><path d="M15 10.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-.6a5 5 0 0 1-4.2-2.3L5 15.2a1.4 1.4 0 0 1 2.2-1.7L9 15"/></svg>
+    <svg class="ic alt" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 15h18M12 15v5"/></svg>
+  </button>
+  <button class="tb" id="bKbd" type="button" aria-label="Keyboard">
+    <svg class="ic" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M6.5 14h.01M17.5 14h.01M9.5 14h5"/></svg>
+  </button>
+  <button class="tb" id="bKeys" type="button" aria-label="Shortcuts">
+    <svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><path d="M16.75 13.5v6.5M13.5 16.75H20"/></svg>
+  </button>
+  <button class="tb" id="bSound" type="button" aria-label="Sound on">
+    <svg class="ic main" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M16 10l5 5M21 10l-5 5"/></svg>
+    <svg class="ic alt" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9.2a4 4 0 0 1 0 5.6M18.3 6.6a7.8 7.8 0 0 1 0 10.8"/></svg>
+  </button>
+  <button class="tb" id="bFull" type="button" aria-label="Full screen">
+    <svg class="ic main" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>
+    <svg class="ic alt" viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg>
+  </button>
+  <button class="tb" id="bSet" type="button" aria-label="Settings">
+    <svg class="ic" viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h3M11 17h9"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="8.8" cy="17" r="2.3"/></svg>
+  </button>
+</nav>
+
+<div id="scrim"></div>
+
+<section id="shSheet" class="sheet hide" aria-label="Shortcuts">
+  <div class="grip"></div>
+  <h2>Edit</h2><div class="grid" data-group="edit"></div>
+  <h2>Windows</h2><div class="grid" data-group="win"></div>
+  <h2>Media and browser</h2><div class="grid" data-group="media"></div>
+</section>
+
+<section id="setSheet" class="sheet hide" aria-label="Settings">
+  <div class="grip"></div>
+  <h2>Control</h2>
+  <div class="seg" id="segMode"><button type="button" data-v="touch">Touch</button><button type="button" data-v="trackpad">Trackpad</button></div>
+  <div class="row"><span>Pointer speed<small>Trackpad mode</small></span><input id="speed" type="range" min="0.4" max="2.5" step="0.05" aria-label="Pointer speed"></div>
+  <div class="row"><span>Natural scrolling<small>Content follows your fingers</small></span><button class="sw" id="swNatural" type="button" aria-label="Natural scrolling"></button></div>
+  <div class="row"><span>Command key acts as Ctrl<small>Apple keyboards</small></span><button class="sw" id="swCmd" type="button" aria-label="Command key acts as Ctrl"></button></div>
+  <h2>Picture</h2>
+  <div class="seg" id="segQuality"><button type="button" data-v="auto">Auto</button><button type="button" data-v="high">High</button><button type="button" data-v="medium">Medium</button><button type="button" data-v="low">Low</button></div>
+  <div class="row"><span>Show stats<small>Delay, frame rate, bit rate</small></span><button class="sw" id="swStats" type="button" aria-label="Show stats"></button></div>
+  <h2>Monitor</h2>
+  <div class="list" id="monList"></div>
+  <div class="foot" id="foot">@NAME@ @VERSION@</div>
+</section>
+
+<div id="keybar" aria-label="Special keys">
+  <div class="kr">
+    <button class="k" type="button" data-hid="41">Esc</button>
+    <button class="k" type="button" data-hid="43">Tab</button>
+    <button class="k" type="button" data-mod="ctrl">Ctrl</button>
+    <button class="k" type="button" data-mod="alt">Alt</button>
+    <button class="k" type="button" data-mod="shift">Shift</button>
+    <button class="k" type="button" data-mod="win">Win</button>
+    <button class="k" type="button" data-act="fn">Fn</button>
+    <button class="k" type="button" data-act="hide" aria-label="Hide special keys"><svg class="ic" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+  </div>
+  <div class="kr" id="krNav">
+    <button class="k" type="button" data-hid="80" aria-label="Left">&#8592;</button>
+    <button class="k" type="button" data-hid="82" aria-label="Up">&#8593;</button>
+    <button class="k" type="button" data-hid="81" aria-label="Down">&#8595;</button>
+    <button class="k" type="button" data-hid="79" aria-label="Right">&#8594;</button>
+    <button class="k" type="button" data-hid="74">Home</button>
+    <button class="k" type="button" data-hid="77">End</button>
+    <button class="k" type="button" data-hid="75">PgUp</button>
+    <button class="k" type="button" data-hid="78">PgDn</button>
+    <button class="k" type="button" data-hid="76">Del</button>
+  </div>
+  <div class="kr" id="krF1" hidden></div>
+  <div class="kr" id="krF2" hidden></div>
+</div>
+
+<textarea id="kbd" autocomplete="off" autocapitalize="off" autocorrect="on" spellcheck="false" enterkeyhint="enter" aria-label="Type on the PC"></textarea>
+
+<div id="msg" role="dialog" aria-modal="true">
+  <div class="card">
+    <h3 id="msgTitle"></h3>
+    <p id="msgText"></p>
+    <div class="btns"><button class="btn ghost" id="msgNo" type="button">Cancel</button><button class="btn" id="msgYes" type="button">OK</button></div>
+  </div>
+</div>
+
+<script>
+(function () {
+'use strict';
+
+var APP = '@NAME@';
+var $ = function (id) { return document.getElementById(id); };
+var stage = $('stage'), video = $('video'), cursorEl = $('cursor'), holdEl = $('hold');
+var pill = $('pill'), pillText = $('pilltext'), statsEl = $('stats'), zoomBtn = $('zoom'), toastEl = $('toast');
+var bar = $('bar'), handle = $('handle'), scrim = $('scrim'), shSheet = $('shSheet'), setSheet = $('setSheet');
+var keybar = $('keybar'), kbd = $('kbd'), msgEl = $('msg');
+
+// ---------------------------------------------------------------- settings
+var PFX = 'devasa.';
+function store(k, v) { try { localStorage.setItem(PFX + k, String(v)); } catch (e) {} }
+function load(k) { try { return localStorage.getItem(PFX + k); } catch (e) { return null; } }
+function num(v, d) { var n = parseFloat(v); return isFinite(n) ? n : d; }
+
+var IS_APPLE = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+var IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+var STANDALONE = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+
+var prefs = {
+  mode: load('mode') === 'trackpad' ? 'trackpad' : 'touch',
+  quality: ['auto', 'high', 'medium', 'low'].indexOf(load('quality')) >= 0 ? load('quality') : 'auto',
+  stats: load('stats') === '1',
+  speed: Math.max(0.4, Math.min(2.5, num(load('speed'), 1))),
+  natural: load('natural') !== '0',
+  cmdCtrl: load('cmdctrl') === null ? IS_APPLE : load('cmdctrl') === '1',
+  sound: load('sound') === '1'
+};
+
+// Old links carried an access code after "#"; it is no longer used.
+try { localStorage.removeItem(PFX + 'token'); } catch (e) {}
+if (location.hash && history.replaceState) { try { history.replaceState(null, '', location.pathname); } catch (e) {} }
+
+// ---------------------------------------------------------------- small UI helpers
+var pillTimer = 0;
+function setPill(text, cls, autoHideMs) {
+  clearTimeout(pillTimer);
+  pillText.textContent = text;
+  pill.className = cls || '';
+  if (autoHideMs) pillTimer = setTimeout(function () { pill.classList.add('hide'); }, autoHideMs);
+}
+var toastTimer = 0;
+function toast(text, ms) {
+  toastEl.textContent = text;
+  toastEl.classList.remove('hide');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { toastEl.classList.add('hide'); }, ms || 2600);
+}
+function haptic(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+
+// Own dialog: alert() and confirm() would block input and the stream.
+var msgYesFn = null, msgNoFn = null;
+function dialog(title, text, yes, no, onYes, onNo, danger) {
+  $('msgTitle').textContent = title;
+  $('msgText').textContent = text;
+  var y = $('msgYes'), n = $('msgNo');
+  y.textContent = yes || 'OK';
+  y.className = 'btn' + (danger ? ' danger' : '');
+  y.hidden = !yes;
+  n.textContent = no || 'Cancel';
+  n.hidden = !no;
+  msgYesFn = onYes || null; msgNoFn = onNo || null;
+  msgEl.classList.add('show');
+}
+function closeDialog() { msgEl.classList.remove('show'); msgYesFn = msgNoFn = null; }
+$('msgYes').addEventListener('click', function () { var f = msgYesFn; closeDialog(); if (f) f(); });
+$('msgNo').addEventListener('click', function () { var f = msgNoFn; closeDialog(); if (f) f(); });
+
+// ---------------------------------------------------------------- wire helpers
+var ws = null, connected = false;
+var enc = window.TextEncoder ? new TextEncoder() : null;
+
+function sendJSON(o) {
+  if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(o)); } catch (e) {} }
+}
+function sendBin(u8) {
+  if (ws && ws.readyState === 1) { try { ws.send(u8); } catch (e) {} }
+}
+function u16(v) { v = Math.round(v); return v < 0 ? 0 : v > 65535 ? 65535 : v; }
+function i16(v) { v = Math.round(v); return v < -32768 ? -32768 : v > 32767 ? 32767 : v; }
+
+// Pending pointer motion and wheel are merged and sent once per frame. Any
+// button, key or text message first flushes them, so the order is kept.
+var mv = { abs: false, ax: 0, ay: 0, rx: 0, ry: 0 };
+var wheel = { x: 0, y: 0 };
+
+function flushMoves() {
+  if (mv.abs) {
+    var b = new Uint8Array(5), d = new DataView(b.buffer);
+    b[0] = 0x10; d.setUint16(1, mv.ax, true); d.setUint16(3, mv.ay, true);
+    sendBin(b);
+    mv.abs = false;
+  }
+  var ix = mv.rx < 0 ? Math.ceil(mv.rx) : Math.floor(mv.rx);
+  var iy = mv.ry < 0 ? Math.ceil(mv.ry) : Math.floor(mv.ry);
+  while (ix || iy) {
+    var sx = Math.max(-32768, Math.min(32767, ix)), sy = Math.max(-32768, Math.min(32767, iy));
+    var r = new Uint8Array(5), dv = new DataView(r.buffer);
+    r[0] = 0x11; dv.setInt16(1, sx, true); dv.setInt16(3, sy, true);
+    sendBin(r);
+    ix -= sx; iy -= sy; mv.rx -= sx; mv.ry -= sy;
+  }
+}
+function flushWheel() {
+  var ix = wheel.x < 0 ? Math.ceil(wheel.x) : Math.floor(wheel.x);
+  var iy = wheel.y < 0 ? Math.ceil(wheel.y) : Math.floor(wheel.y);
+  if (!ix && !iy) return;
+  ix = i16(ix); iy = i16(iy);
+  var b = new Uint8Array(5), d = new DataView(b.buffer);
+  b[0] = 0x13; d.setInt16(1, iy, true); d.setInt16(3, ix, true);
+  sendBin(b);
+  wheel.x -= ix; wheel.y -= iy;
+}
+function flushInput() { flushMoves(); flushWheel(); }
+
+function queueAbs(nx, ny) {
+  if (mv.rx || mv.ry) flushMoves();
+  mv.abs = true; mv.ax = u16(nx * 65535); mv.ay = u16(ny * 65535);
+}
+function queueRel(dx, dy) {
+  if (mv.abs) flushMoves();
+  mv.rx += dx; mv.ry += dy;
+}
+function sendButton(btn, down) {
+  flushInput();
+  sendBin(new Uint8Array([0x12, btn, down ? 1 : 0]));
+}
+function sendKey(hid, down) {
+  flushInput();
+  var b = new Uint8Array(4);
+  b[0] = 0x14; b[1] = hid & 255; b[2] = (hid >> 8) & 255; b[3] = down ? 1 : 0;
+  sendBin(b);
+}
+function tapKey(hid) { sendKey(hid, 1); sendKey(hid, 0); }
+function sendText(s) {
+  if (!s || !enc) return;
+  flushInput();
+  // Split into pieces of at most 1024 bytes without cutting a character.
+  var chunk = '';
+  var bytes = 0;
+  for (var it = 0; it < s.length;) {
+    var cp = s.codePointAt(it), ch = String.fromCodePoint(cp);
+    var n = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+    if (bytes + n > 1024) { emitText(chunk); chunk = ''; bytes = 0; }
+    chunk += ch; bytes += n; it += ch.length;
+  }
+  if (chunk) emitText(chunk);
+}
+function emitText(s) {
+  var u = enc.encode(s), b = new Uint8Array(u.length + 1);
+  b[0] = 0x15; b.set(u, 1);
+  sendBin(b);
+}
+function releaseAll() {
+  mv.abs = false; mv.rx = mv.ry = 0; wheel.x = wheel.y = 0;
+  sendBin(new Uint8Array([0x16]));
+  physDown = {};
+  mouseMask = 0;
+  stopMomentum();
+  for (var k in mods) mods[k] = 0;
+  updateKeybar();
+  cancelGesture();
+}
+
+// ---------------------------------------------------------------- layout and zoom
+// Stage coordinates are CSS pixels of the layout viewport. The picture sits
+// in a letterboxed base rectangle (bx, by, bw, bh); zoom z and the origin of
+// the scaled picture (ox, oy) give where it is drawn.
+var L = { sw: 1, sh: 1, ax: 0, ay: 0, aw: 1, ah: 1, bx: 0, by: 0, bw: 1, bh: 1, z: 1, ox: 0, oy: 0, styleKey: '' };
+var safeProbe = document.createElement('div');
+safeProbe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;top:env(safe-area-inset-top,0px);' +
+  'left:env(safe-area-inset-left,0px);right:env(safe-area-inset-right,0px);bottom:env(safe-area-inset-bottom,0px)';
+document.body.appendChild(safeProbe);
+
+function srcW() { return (V.info && (V.info.srcW || V.info.w)) || 1920; }
+function srcH() { return (V.info && (V.info.srcH || V.info.h)) || 1080; }
+
+function layout() {
+  var W = window.innerWidth, H = window.innerHeight;
+  L.sw = W; L.sh = H;
+  var sr = safeProbe.getBoundingClientRect();
+  var ax = sr.left, ay = sr.top, aw = Math.max(1, sr.width), ah = Math.max(1, sr.height);
+  if (!(sr.width > 0)) { ax = 0; ay = 0; aw = W; ah = H; }
+  var vv = window.visualViewport;
+  var kb = K.keys ? keybar.offsetHeight || 0 : 0;
+  if (K.open && vv && vv.height < H - 60) {
+    // Soft keyboard is up: fit the picture into what is still visible.
+    ax = vv.offsetLeft; aw = vv.width;
+    ay = vv.offsetTop; ah = Math.max(80, vv.height - kb);
+  } else if (kb) {
+    ah = Math.max(80, Math.min(ah, H - kb - ay));
+  }
+  L.ax = ax; L.ay = ay; L.aw = aw; L.ah = ah;
+  var asp = srcW() / srcH();
+  var bw = Math.min(aw, ah * asp), bh = bw / asp;
+  var oldBw = L.bw, oldBx = L.bx, oldBy = L.by;
+  L.bw = bw; L.bh = bh; L.bx = ax + (aw - bw) / 2; L.by = ay + (ah - bh) / 2;
+  if (L.z <= 1.0001) { L.ox = L.bx; L.oy = L.by; }
+  else {
+    // keep the same part of the picture in view
+    var f = bw / oldBw;
+    L.ox = L.bx + (L.ox - oldBx) * f; L.oy = L.by + (L.oy - oldBy) * f;
+  }
+  clampView();
+  video.style.width = bw + 'px';
+  video.style.height = bh + 'px';
+  L.styleKey = '';
+  if (K.keys) placeKeybar();
+}
+function clampView() {
+  if (L.z < 1) L.z = 1;
+  var w = L.bw * L.z, h = L.bh * L.z;
+  if (w <= L.aw + 0.5) L.ox = L.ax + (L.aw - w) / 2;
+  else L.ox = Math.min(L.ax, Math.max(L.ax + L.aw - w, L.ox));
+  if (h <= L.ah + 0.5) L.oy = L.ay + (L.ah - h) / 2;
+  else L.oy = Math.min(L.ay, Math.max(L.ay + L.ah - h, L.oy));
+}
+function resetZoom() { L.z = 1; clampView(); }
+function dispScale() { return (L.bw * L.z) / srcW(); } // CSS px per screen px
+function norm(x, y) {
+  var w = L.bw * L.z, h = L.bh * L.z;
+  var nx = (x - L.ox) / w, ny = (y - L.oy) / h;
+  return { x: nx < 0 ? 0 : nx > 1 ? 1 : nx, y: ny < 0 ? 0 : ny > 1 ? 1 : ny };
+}
+zoomBtn.addEventListener('click', function () { resetZoom(); });
+
+var viewTimer = 0, lastView = '';
+function sendView(force) {
+  var dpr = window.devicePixelRatio || 1;
+  var w = Math.round(window.innerWidth * dpr), h = Math.round(window.innerHeight * dpr);
+  var key = w + 'x' + h;
+  if (!force && key === lastView) return;
+  lastView = key;
+  sendJSON({ type: 'view', w: w, h: h });
+}
+function onResize() {
+  layout();
+  clearTimeout(viewTimer);
+  // Each new size makes the PC reopen its encoder, so wait for the rotation to settle.
+  viewTimer = setTimeout(function () { if (!K.open) sendView(false); }, 350);
+}
+window.addEventListener('resize', onResize);
+window.addEventListener('orientationchange', onResize);
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', function () {
+    if (K.open && softShrunk()) K.seenSoft = true;
+    if (K.open || K.keys) layout();
+    if (typeof applyKbdButton === 'function') applyKbdButton();
+  });
+  visualViewport.addEventListener('scroll', function () { if (K.open || K.keys) layout(); });
+}
+
+// ---------------------------------------------------------------- video (MSE)
+var MS = window.ManagedMediaSource || window.MediaSource || window.WebKitMediaSource;
+var MANAGED = !!window.ManagedMediaSource && MS === window.ManagedMediaSource;
+// WebKit's player dislikes fast rate changes and can hang in a seek, so it
+// gets gentle steering and the stall watchdog acts sooner.
+var WEBKIT = MANAGED || (/AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium|Edg\//.test(navigator.userAgent));
+var V = {
+  gen: -1, info: null, init: null, ms: null, sb: null, url: '', queue: [], cur: null,
+  needKey: true, seekKey: true, started: false, seeking: false, keyTimes: [], timescale: 90000,
+  caps: [], lag: 0, rate: 1, lastKeyAsk: 0, recoveries: [], frames: 0, bytes: 0,
+  glass: 0, net: 0, fail: false, quotaTries: 0
+};
+video.muted = true;
+video.playsInline = true;
+try { video.disableRemotePlayback = true; } catch (e) {}
+
+function box(u8, s, e, type) {
+  while (s + 8 <= e) {
+    var size = ((u8[s] << 24) >>> 0) + (u8[s + 1] << 16) + (u8[s + 2] << 8) + u8[s + 3];
+    var hdr = 8;
+    if (size === 1) {
+      size = (((u8[s + 8] << 24) >>> 0) + (u8[s + 9] << 16) + (u8[s + 10] << 8) + u8[s + 11]) * 4294967296 +
+        (((u8[s + 12] << 24) >>> 0) + (u8[s + 13] << 16) + (u8[s + 14] << 8) + u8[s + 15]);
+      hdr = 16;
+    } else if (size === 0) size = e - s;
+    if (size < hdr) return null;
+    if (u8[s + 4] === type.charCodeAt(0) && u8[s + 5] === type.charCodeAt(1) &&
+        u8[s + 6] === type.charCodeAt(2) && u8[s + 7] === type.charCodeAt(3)) return [s + hdr, Math.min(e, s + size)];
+    s += size;
+  }
+  return null;
+}
+function be32(u8, p) { return ((u8[p] << 24) >>> 0) + (u8[p + 1] << 16) + (u8[p + 2] << 8) + u8[p + 3]; }
+function findPath(u8, path) {
+  var r = [0, u8.length];
+  for (var i = 0; i < path.length && r; i++) r = box(u8, r[0], r[1], path[i]);
+  return r;
+}
+function parseTimescale(init) {
+  var r = findPath(init, ['moov', 'trak', 'mdia', 'mdhd']);
+  if (!r) return 90000;
+  var v = init[r[0]];
+  var ts = be32(init, r[0] + (v === 1 ? 20 : 12));
+  return ts > 0 ? ts : 90000;
+}
+function parseTfdt(seg) {
+  var r = findPath(seg, ['moof', 'traf', 'tfdt']);
+  if (!r) return -1;
+  if (seg[r[0]] === 1) return be32(seg, r[0] + 4) * 4294967296 + be32(seg, r[0] + 8);
+  return be32(seg, r[0] + 4);
+}
+function mime() { return 'video/mp4; codecs="' + ((V.info && V.info.codec) || 'avc1.640028') + '"'; }
+
+function onStream(m) {
+  if (!MS) {
+    fatal('Video is not supported', 'This browser has no Media Source Extensions, so it cannot show the PC screen. Try a recent version of your browser or another browser.');
+    return;
+  }
+  var type = 'video/mp4; codecs="' + m.codec + '"';
+  var ok = false;
+  try { ok = MS.isTypeSupported(type); } catch (e) { ok = false; }
+  if (!ok) {
+    fatal('Video format not supported', 'This browser cannot decode the PC\'s video (' + m.codec + ', H.264). Try another browser.');
+    return;
+  }
+  V.pending = m;
+}
+
+function onInit(gen, seg) {
+  if (gen < V.gen) return;
+  var info = V.pending && V.pending.gen === gen ? V.pending : (V.info && V.gen === gen ? V.info : V.pending);
+  if (!info) return;
+  V.info = info;
+  V.gen = gen;
+  V.init = seg.slice();
+  V.timescale = parseTimescale(V.init);
+  layout();
+  rebuild();
+}
+
+function teardown() {
+  if (V.sb) { try { V.sb.removeEventListener('updateend', onUpdateEnd); } catch (e) {} }
+  V.sb = null; V.ms = null; V.cur = null; V.queue = [];
+  if (V.url) { try { URL.revokeObjectURL(V.url); } catch (e) {} V.url = ''; }
+}
+
+function rebuild() {
+  teardown();
+  if (!V.init || !V.info || !MS) return;
+  var ms = new MS();
+  V.ms = ms; V.started = false; V.seeking = false; V.needKey = true; V.seekKey = true;
+  V.keyTimes = []; V.caps = []; V.rate = 1; V.lagAvg = 0; V.quotaTries = 0;
+  ms.addEventListener('sourceopen', function () {
+    if (V.ms !== ms) return;
+    var sb;
+    try {
+      sb = ms.addSourceBuffer(mime());
+      try { sb.mode = 'segments'; } catch (e) {}
+    } catch (e) { recover('addSourceBuffer: ' + e.name); return; }
+    V.sb = sb;
+    sb.addEventListener('updateend', onUpdateEnd);
+    sb.addEventListener('error', function () { if (V.sb === sb) recover('source buffer error'); });
+    V.queue.unshift({ init: true, data: V.init });
+    pump();
+  });
+  if (MANAGED) {
+    // WebKit may ask us to pause appending, and may evict data meanwhile. A
+    // live stream keeps appending; only a hole at the playhead needs a
+    // keyframe and a jump, anything else would just cost a stutter.
+    ms.addEventListener('startstreaming', function () {
+      if (V.ms !== ms) return;
+      var b = video.buffered, ct = video.currentTime;
+      for (var i = 0; i < b.length; i++) if (b.start(i) <= ct + 0.05 && b.end(i) > ct) return;
+      askKey(true);
+    });
+  }
+  try { video.disableRemotePlayback = true; } catch (e) {}
+  V.url = URL.createObjectURL(ms);
+  video.src = V.url;
+  if (video.playbackRate !== 1) video.playbackRate = 1;
+}
+
+function askKey(seek) {
+  if (seek) V.seekKey = true;
+  V.needKey = true;
+  var now = performance.now();
+  if (now - V.lastKeyAsk < 400) return;
+  V.lastKeyAsk = now;
+  sendJSON({ type: 'keyframe' });
+}
+
+function recover(why) {
+  if (window.console) console.warn(APP + ' video: ' + why);
+  var now = performance.now();
+  V.recoveries = V.recoveries.filter(function (t) { return now - t < 10000; });
+  V.recoveries.push(now);
+  if (V.recoveries.length > 6) {
+    setPill('Video keeps failing, retrying', 'err', 3000);
+    setTimeout(function () { rebuild(); askKey(true); }, 1500);
+    return;
+  }
+  rebuild();
+  askKey(true);
+}
+
+function onFrame(u8) {
+  if (u8.length < 11) return;
+  var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  var gen = dv.getUint32(1, true), flags = u8[5], cap = dv.getUint32(6, true);
+  V.frames++; V.bytes += u8.length;
+  if (gen !== V.gen || !V.ms) return;
+  if (document.hidden) { V.needKey = true; V.seekKey = true; return; }
+  var key = (flags & 1) !== 0;
+  if (V.needKey) {
+    if (!key) { askKey(false); return; }
+    V.needKey = false;
+  }
+  var seg = u8.subarray(10);
+  var t = parseTfdt(seg);
+  t = t >= 0 ? t / V.timescale : -1;
+  var arrival = performance.now();
+  if (clock.ok) V.net = V.net * 0.9 + serverAge(arrival, cap) * 0.1;
+  V.caps.push(t, cap);
+  if (V.caps.length > 480) V.caps.splice(0, V.caps.length - 480);
+  if (key && t >= 0) { V.keyTimes.push(t); if (V.keyTimes.length > 64) V.keyTimes.shift(); }
+  if (V.queue.length > 24) {
+    // The decoder cannot keep up (or the page was frozen): skip to a keyframe.
+    V.queue = V.queue.filter(function (op) { return op.init || op.remove; });
+    if (key) V.queue.push({ data: seg, t: t, key: true });
+    else { askKey(true); return; }
+  } else {
+    V.queue.push({ data: seg, t: t, key: key });
+  }
+  pump();
+}
+
+function pump() {
+  var sb = V.sb;
+  if (!sb || sb.updating || V.cur || !V.queue.length || !V.ms || V.ms.readyState !== 'open') return;
+  var op = V.queue.shift();
+  try {
+    if (op.remove) sb.remove(op.a, op.b);
+    else sb.appendBuffer(op.data);
+    V.cur = op;
+  } catch (e) {
+    if (e && e.name === 'QuotaExceededError' && !op.remove && V.quotaTries < 3) {
+      V.quotaTries++;
+      V.queue.unshift(op);
+      if (!trim(true)) recover('buffer full');
+      return;
+    }
+    recover((op.remove ? 'remove: ' : 'append: ') + (e && e.name));
+  }
+}
+
+function onUpdateEnd() {
+  var op = V.cur;
+  V.cur = null;
+  if (op && !op.remove && !op.init) {
+    V.quotaTries = 0;
+    if (op.key && V.seekKey) { V.seekKey = false; seekNear(op.t); }
+    if (!V.started) { V.started = true; playVideo(); }
+  }
+  pump();
+}
+
+function rangeAt(t) {
+  var b = video.buffered;
+  for (var i = b.length - 1; i >= 0; i--) if (b.start(i) - 0.05 <= t && t <= b.end(i) + 0.05) return i;
+  return -1;
+}
+function seekNear(t) {
+  var b = video.buffered;
+  if (!b.length) return;
+  var i = t >= 0 ? rangeAt(t) : -1;
+  if (i < 0) i = b.length - 1;
+  var to = Math.max(b.start(i), t >= 0 ? t : b.start(i));
+  to = Math.min(to, b.end(i) - 0.001);
+  V.seeking = true;
+  V.seekAt = performance.now();
+  try { video.currentTime = to; } catch (e) { V.seeking = false; }
+}
+video.addEventListener('seeked', function () { V.seeking = false; });
+video.addEventListener('error', function () {
+  if (V.url && video.src === V.url) recover('media error ' + (video.error ? video.error.code : ''));
+});
+function playVideo() {
+  var p = video.play();
+  if (p && p.catch) p.catch(function () {});
+}
+
+// Keeps playback at the live edge: a little faster when slightly behind,
+// a jump to a keyframe when far behind. Runs every animation frame.
+function liveTick() {
+  if (!V.sb || !V.started) return;
+  var b = video.buffered, n = b.length;
+  if (!n) return;
+  var end = b.end(n - 1), st = b.start(n - 1), ct = video.currentTime;
+  V.lag = Math.max(0, end - ct);
+  var now = performance.now();
+  if (V.seeking) {
+    // A seek that never finishes (seen on iPad Safari) must not freeze the
+    // picture for good: give up on it and let the watchdog below act.
+    if (now - V.seekAt < 500) return;
+    V.seeking = false;
+  }
+  // Watchdog: the clock does not move while data keeps arriving.
+  if (ct !== V.lastCt || video.paused) { V.lastCt = ct; V.ctAt = now; if (V.lag < 0.3) V.stuck = 0; }
+  else if (V.lag > 0.3 && now - V.ctAt > 600) {
+    V.ctAt = now;
+    V.stuck = (V.stuck || 0) + 1;
+    if (V.stuck >= 3) { V.stuck = 0; recover('playback stuck'); return; }
+    // Nudge: jump near the newest frame (the decoder starts from the
+    // keyframe before it, which is still buffered).
+    seekNear(Math.max(st, end - 0.05));
+    return;
+  }
+  if (video.paused && !document.hidden) playVideo();
+  if (ct < st - 0.02) { seekNear(st); return; }       // stuck before a gap
+  var fd = 1 / ((V.info && V.info.fps) || 60);
+  if (V.lag > (WEBKIT ? 0.3 : 0.25)) {
+    var kt = -1;
+    for (var i = V.keyTimes.length - 1; i >= 0; i--) {
+      var k = V.keyTimes[i];
+      if (k > ct + 0.05 && k >= st - 0.001) { kt = k; break; }
+    }
+    if (kt >= 0 && end - kt < 0.25) { seekNear(kt); return; }
+    if (V.lag > 0.8) askKey(true);
+  }
+  // React to the average lag, not to the one-frame jitter of arrival
+  // against the display: speeding up for that only makes the renderer drop frames.
+  V.lagAvg = V.lagAvg ? V.lagAvg * 0.94 + V.lag * 0.06 : V.lag;
+  var excess = V.lagAvg - fd * (WEBKIT ? 3.5 : 2.5);
+  var maxRate = WEBKIT ? 1.12 : 1.6;
+  var target = excess > 0 ? Math.min(maxRate, 1 + 0.04 + excess * (WEBKIT ? 1.5 : 5)) : 1;
+  V.rate += (target - V.rate) * (WEBKIT ? 0.05 : 0.2);
+  if (target === 1 && V.rate < 1.03) V.rate = 1;
+  var step = WEBKIT ? 0.05 : 0.025;
+  if (Math.abs(video.playbackRate - V.rate) > step || (V.rate === 1 && video.playbackRate !== 1)) {
+    try { video.playbackRate = V.rate; } catch (e) {}
+  }
+}
+
+// Drops what was played more than a moment ago, cut at a keyframe so the
+// frames still needed keep their reference.
+function trim(urgent) {
+  if (!V.sb || !V.started) return false;
+  var b = video.buffered;
+  if (!b.length) return false;
+  var ct = video.currentTime, start = b.start(0);
+  // WebKit restarts its decoder (a visible stall) when data close behind
+  // the playhead is removed: there, keep 1.5 s of played video.
+  var keep = urgent ? 0.2 : (WEBKIT ? 1.5 : 0.5), k = -1;
+  for (var i = 0; i < V.keyTimes.length; i++) if (V.keyTimes[i] <= ct - keep) k = V.keyTimes[i];
+  if (k > start + 0.05 && (urgent || ct - start > keep + 1)) {
+    V.queue.unshift({ remove: true, a: 0, b: k });
+    V.keyTimes = V.keyTimes.filter(function (x) { return x >= k; });
+    pump();
+    return true;
+  }
+  if (ct - start > 30) askKey(false);       // no keyframe for a long time; one lets us trim
+  return false;
+}
+setInterval(function () { trim(false); }, 1000);
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) {
+    releaseAll();
+    V.needKey = true; V.seekKey = true;
+    V.queue = V.queue.filter(function (op) { return op.init || op.remove; });
+  } else {
+    if (!connected) connectNow();
+    else { askKey(true); playVideo(); }
+    audioResume();
+  }
+});
+
+// ---------------------------------------------------------------- clock, delay
+var clock = { ok: false, offset: 0, rtt: 0, best: [] };
+function onPong(m) {
+  var now = performance.now();
+  var rtt = now - m.t;
+  if (!(rtt >= 0) || rtt > 10000) return;
+  clock.rtt = clock.rtt ? clock.rtt * 0.7 + rtt * 0.3 : rtt;
+  var off = m.s - (m.t + rtt / 2);
+  clock.best.push({ rtt: rtt, off: off, t: now });
+  clock.best = clock.best.filter(function (x) { return now - x.t < 20000; });
+  var b = clock.best[0];
+  for (var i = 1; i < clock.best.length; i++) if (clock.best[i].rtt < b.rtt) b = clock.best[i];
+  clock.offset = b.off;
+  clock.ok = true;
+}
+// Milliseconds between a server time stamp (low 32 bits) and a local time.
+function serverAge(local, stamp) {
+  var d = (local + clock.offset - stamp) % 4294967296;
+  if (d < 0) d += 4294967296;
+  if (d > 2147483648) d -= 4294967296;
+  return d;
+}
+if (video.requestVideoFrameCallback) {
+  var onVfc = function (now, md) {
+    if (clock.ok && V.caps.length) {
+      var fd = 1 / ((V.info && V.info.fps) || 60), mt = md.mediaTime;
+      for (var i = V.caps.length - 2; i >= 0; i -= 2) {
+        if (Math.abs(V.caps[i] - mt) < fd / 2) {
+          var g = serverAge(md.expectedDisplayTime || now, V.caps[i + 1]);
+          if (g > -50 && g < 10000) V.glass = V.glass ? V.glass * 0.85 + g * 0.15 : g;
+          break;
+        }
+      }
+    }
+    video.requestVideoFrameCallback(onVfc);
+  };
+  video.requestVideoFrameCallback(onVfc);
+}
+
+var srvStats = { fps: 0, kbps: 0 };
+var lastStatT = performance.now(), lastFrames = 0, lastBytes = 0, rxFps = 0, rxKbps = 0;
+function updateStats() {
+  var now = performance.now(), dt = (now - lastStatT) / 1000;
+  if (dt >= 0.9) {
+    rxFps = (V.frames - lastFrames) / dt; rxKbps = (V.bytes - lastBytes) * 8 / 1000 / dt;
+    lastFrames = V.frames; lastBytes = V.bytes; lastStatT = now;
+  }
+  if (!prefs.stats) return;
+  var q = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
+  var glass = V.glass ? Math.round(V.glass) : (clock.ok ? Math.round(V.net + V.lag * 1000) : 0);
+  var lines = [
+    'RTT ' + (clock.rtt ? clock.rtt.toFixed(0) : '-') + ' ms  delay ~' + (glass ? glass : '-') + ' ms',
+    'buffer ' + (V.lag * 1000).toFixed(0) + ' ms  rate ' + video.playbackRate.toFixed(2),
+    rxFps.toFixed(0) + ' fps  ' + (rxKbps / 1000).toFixed(1) + ' Mb/s',
+    (V.info ? V.info.w + 'x' + V.info.h + ' ' + V.info.codec : '-') + (q ? '  drop ' + q.droppedVideoFrames : '')
+  ];
+  if (A.ctx) lines.push('audio ' + (Math.max(0, A.next - A.ctx.currentTime) * 1000).toFixed(0) + ' ms');
+  statsEl.textContent = lines.join('\n');
+}
+setInterval(updateStats, 500);
+
+// ---------------------------------------------------------------- remote pointer
+var Cur = { x: 0.5, y: 0.5, visible: false, have: false, hx: 0, hy: 0, w: 0, h: 0, url: '', local: 0, sx: 0.5, sy: 0.5, key: '' };
+(function () {
+  // Until the PC sends its pointer picture, draw a plain arrow.
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="30" viewBox="0 0 20 30">' +
+    '<path d="M1 1v24l6-5.5 4.2 9.3 3.6-1.6-4.2-9.2H19z" fill="#fff" stroke="#000" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+  cursorEl.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
+  Cur.w = 20; Cur.h = 30; Cur.hx = 1; Cur.hy = 1;
+  cursorEl.style.width = '20px'; cursorEl.style.height = '30px';
+})();
+function onCursorPos(u8) {
+  if (u8.length < 6) return;
+  var vis = u8[1] !== 0, x = (u8[2] | (u8[3] << 8)) / 65535, y = (u8[4] | (u8[5] << 8)) / 65535;
+  Cur.visible = vis; Cur.have = true; Cur.sx = x; Cur.sy = y;
+  // While the user drives the pointer here, our own prediction is newer.
+  if (performance.now() - Cur.local > 250) { Cur.x = x; Cur.y = y; }
+}
+function onCursorShape(u8) {
+  if (u8.length < 10) return;
+  var hx = u8[1] | (u8[2] << 8), hy = u8[3] | (u8[4] << 8), w = u8[5] | (u8[6] << 8), h = u8[7] | (u8[8] << 8);
+  if (!w || !h) return;
+  var url = URL.createObjectURL(new Blob([u8.subarray(9)], { type: 'image/png' }));
+  var old = Cur.url;
+  var img = new Image();
+  img.onload = function () {
+    cursorEl.src = url;
+    cursorEl.style.width = w + 'px'; cursorEl.style.height = h + 'px';
+    Cur.w = w; Cur.h = h; Cur.hx = hx; Cur.hy = hy; Cur.url = url; Cur.key = '';
+    if (old) setTimeout(function () { URL.revokeObjectURL(old); }, 100);
+  };
+  img.onerror = function () { URL.revokeObjectURL(url); };
+  img.src = url;
+}
+function setCurLocal(nx, ny) { Cur.x = nx; Cur.y = ny; Cur.local = performance.now(); }
+function renderCursor() {
+  if (!Cur.visible || !V.started) {
+    if (cursorEl.style.display !== 'none') cursorEl.style.display = 'none';
+    return;
+  }
+  var dw = L.bw * L.z, dh = L.bh * L.z;
+  var sc = Math.max(dw / srcW(), Cur.h ? 18 / Cur.h : 0);
+  var x = L.ox + Cur.x * dw - Cur.hx * sc, y = L.oy + Cur.y * dh - Cur.hy * sc;
+  var key = x.toFixed(1) + ',' + y.toFixed(1) + ',' + sc.toFixed(3);
+  if (cursorEl.style.display !== 'block') cursorEl.style.display = 'block';
+  if (key === Cur.key) return;
+  Cur.key = key;
+  cursorEl.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) scale(' + sc.toFixed(4) + ')';
+}
+function renderView() {
+  var key = L.ox.toFixed(2) + ',' + L.oy.toFixed(2) + ',' + L.z.toFixed(4);
+  if (key === L.styleKey) return;
+  L.styleKey = key;
+  video.style.transform = 'translate3d(' + L.ox.toFixed(2) + 'px,' + L.oy.toFixed(2) + 'px,0) scale(' + L.z.toFixed(4) + ')';
+  var zoomed = L.z > 1.01;
+  if (zoomBtn.hidden === zoomed) zoomBtn.hidden = !zoomed;
+  if (zoomed) zoomBtn.textContent = L.z.toFixed(1) + 'x';
+  Cur.key = '';
+}
+// Trackpad mode: keep the pointer in view when zoomed in.
+function followCursor() {
+  if (L.z <= 1.01) return;
+  var dw = L.bw * L.z, dh = L.bh * L.z;
+  var px = L.ox + Cur.x * dw, py = L.oy + Cur.y * dh;
+  var mx = L.aw * 0.18, my = L.ah * 0.18;
+  if (px < L.ax + mx) L.ox += L.ax + mx - px;
+  else if (px > L.ax + L.aw - mx) L.ox -= px - (L.ax + L.aw - mx);
+  if (py < L.ay + my) L.oy += L.ay + my - py;
+  else if (py > L.ay + L.ah - my) L.oy -= py - (L.ay + L.ah - my);
+  clampView();
+}
+
+// ---------------------------------------------------------------- gestures
+var SLOP_TOUCH = 10, SLOP_PAD = 4, HOLD_DRAG = 180, LONG_PRESS = 450, TAP_MAX = 420;
+var DBL_TIME = 330, DBL_DIST = 30, PAD_TAP_WAIT = 210, TWO_TAP_MAX = 300, THREE_TAP_MAX = 380;
+var ZOOM_MAX = 4, EDGE_ZONE = 26, WHEEL_PER_PX = 1.2, MOMENTUM_TAU = 380;
+
+var G = {
+  pts: new Map(), st: 'idle', main: -1,
+  sx: 0, sy: 0, lx: 0, ly: 0, lt: 0, t0: 0, v: 0,
+  edge: false, armed: false, long: false, holdT: 0, longT: 0,
+  c0x: 0, c0y: 0, d0: 1, z0: 1, ox0: 0, oy0: 0, t2: 0, lcx: 0, lcy: 0, samples: [],
+  t3: 0, moved3: false, panX: 0, panY: 0,
+  lastTap: null, padWait: false, padT: 0, padSecond: false
+};
+var mouseMask = 0;
+
+function clearTimers() {
+  clearTimeout(G.holdT); clearTimeout(G.longT); G.holdT = G.longT = 0;
+}
+function showHold(x, y, long) {
+  holdEl.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+  holdEl.className = 'show' + (long ? ' long' : '');
+}
+function hideHold() { holdEl.className = ''; }
+function ripple(x, y) {
+  var d = document.createElement('div');
+  d.className = 'fx';
+  d.style.left = x + 'px'; d.style.top = y + 'px';
+  stage.appendChild(d);
+  setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 400);
+}
+function cancelGesture() {
+  clearTimers(); hideHold();
+  if (G.padWait) { clearTimeout(G.padT); G.padWait = false; }
+  G.pts.clear(); G.st = 'idle'; G.padSecond = false;
+}
+
+function clickAt(x, y, btn) {
+  var n = norm(x, y);
+  queueAbs(n.x, n.y); setCurLocal(n.x, n.y);
+  sendButton(btn, 1); sendButton(btn, 0);
+  consumeMods();
+}
+function clickHere(btn) { sendButton(btn, 1); sendButton(btn, 0); consumeMods(); }
+function moveAbsTo(x, y) { var n = norm(x, y); queueAbs(n.x, n.y); setCurLocal(n.x, n.y); }
+
+function twoPts() {
+  var a = [];
+  G.pts.forEach(function (p) { a.push(p); });
+  return a.length >= 2 ? a : null;
+}
+
+function onTouchDown(e) {
+  var now = performance.now();
+  var p = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: now };
+  G.pts.set(e.pointerId, p);
+  var n = G.pts.size;
+  stopMomentum();
+  if (n === 1) {
+    G.st = 'pending'; G.main = e.pointerId; G.t0 = now;
+    G.sx = G.lx = p.x; G.sy = G.ly = p.y; G.lt = now; G.v = 0;
+    G.armed = false; G.long = false;
+    G.edge = p.y > L.sh - EDGE_ZONE && bar.classList.contains('hide');
+    if (prefs.mode === 'touch') {
+      G.holdT = setTimeout(function () {
+        if (G.st === 'pending') { G.armed = true; showHold(G.sx, G.sy, false); }
+      }, HOLD_DRAG);
+      G.longT = setTimeout(function () {
+        if (G.st === 'pending') { G.long = true; showHold(G.sx, G.sy, true); haptic(12); }
+      }, LONG_PRESS);
+    } else if (G.padWait) {
+      // A tap just ended: this touch may turn it into a drag or a double click.
+      clearTimeout(G.padT); G.padWait = false; G.padSecond = true;
+      G.longT = setTimeout(function () {
+        if (G.st === 'pending' && G.padSecond) startPadDrag();
+      }, LONG_PRESS);
+    } else G.padSecond = false;
+  } else if (n === 2) {
+    if (G.st === 'drag' || G.st === 'paddrag' || G.st === 'done') return;
+    clearTimers(); hideHold();
+    if (G.padSecond) { G.padSecond = false; clickHere(0); }
+    var a = twoPts();
+    G.st = 'two';
+    G.c0x = G.lcx = (a[0].x + a[1].x) / 2; G.c0y = G.lcy = (a[0].y + a[1].y) / 2;
+    G.d0 = Math.max(1, Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y));
+    G.z0 = L.z; G.ox0 = L.ox; G.oy0 = L.oy; G.t2 = now; G.samples = [];
+  } else if (n === 3) {
+    if (G.st === 'two' && now - G.t2 < 250) { G.st = 'three'; G.t3 = now; G.moved3 = false; }
+  }
+}
+
+function onTouchMove(e) {
+  var p = G.pts.get(e.pointerId);
+  if (!p) return;
+  var now = performance.now();
+  var px = p.x, py = p.y;
+  p.x = e.clientX; p.y = e.clientY;
+  switch (G.st) {
+  case 'pending': {
+    var dx = p.x - G.sx, dy = p.y - G.sy, dist = Math.hypot(dx, dy);
+    if (G.edge) {
+      if (dy < -22 && Math.abs(dx) < -dy) { clearTimers(); hideHold(); showBar(); G.st = 'done'; return; }
+      if (dist < 24) return;
+    }
+    if (dist < (prefs.mode === 'touch' ? SLOP_TOUCH : SLOP_PAD)) return;
+    clearTimers(); hideHold();
+    if (prefs.mode === 'touch') {
+      if (G.armed || G.long) {
+        G.st = 'drag';
+        moveAbsTo(G.sx, G.sy);
+        sendButton(0, 1);
+        moveAbsTo(p.x, p.y);
+      } else if (L.z > 1.01) {
+        G.st = 'pan'; G.panX = L.ox - p.x; G.panY = L.oy - p.y;
+      } else {
+        G.st = 'hover'; moveAbsTo(p.x, p.y);
+      }
+    } else {
+      if (G.padSecond) { G.padSecond = false; startPadDrag(); } else G.st = 'track';
+      padMove(p.x - G.lx, p.y - G.ly, now - G.lt);
+      G.lx = p.x; G.ly = p.y; G.lt = now;
+    }
+    break;
+  }
+  case 'hover':
+  case 'drag':
+    if (e.pointerId === G.main) { moveAbsTo(p.x, p.y); G.lx = p.x; G.ly = p.y; }
+    break;
+  case 'pan':
+    if (e.pointerId === G.main) { L.ox = G.panX + p.x; L.oy = G.panY + p.y; clampView(); }
+    break;
+  case 'track':
+  case 'paddrag':
+    if (e.pointerId === G.main) { padMove(p.x - px, p.y - py, now - G.lt); G.lt = now; G.lx = p.x; G.ly = p.y; }
+    break;
+  case 'two':
+  case 'scroll':
+  case 'pinch':
+    twoMove(now);
+    break;
+  case 'three':
+    if (Math.hypot(p.x - p.sx, p.y - p.sy) > 14) G.moved3 = true;
+    break;
+  }
+}
+
+function twoMove(now) {
+  var a = twoPts();
+  if (!a) return;
+  var cx = (a[0].x + a[1].x) / 2, cy = (a[0].y + a[1].y) / 2;
+  var d = Math.max(1, Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y));
+  if (G.st === 'two') {
+    var dm = Math.abs(d - G.d0), cm = Math.hypot(cx - G.c0x, cy - G.c0y);
+    if (dm > 20 && dm > cm * 0.8) G.st = 'pinch';
+    else if (cm > 9) G.st = 'scroll';
+    else return;
+  }
+  if (G.st === 'pinch') {
+    var z = Math.max(1, Math.min(ZOOM_MAX, G.z0 * d / G.d0));
+    var ux = (G.c0x - G.ox0) / G.z0, uy = (G.c0y - G.oy0) / G.z0;
+    L.z = z; L.ox = cx - ux * z; L.oy = cy - uy * z;
+    clampView();
+  } else {
+    scrollBy(cx - G.lcx, cy - G.lcy, now);
+    G.lcx = cx; G.lcy = cy;
+  }
+}
+
+function scrollBy(dx, dy, now) {
+  var k = WHEEL_PER_PX / dispScale() * (prefs.natural ? 1 : -1);
+  var wy = dy * k, wx = -dx * k;
+  wheel.x += wx; wheel.y += wy;
+  G.samples.push({ t: now, x: wx, y: wy });
+  while (G.samples.length && now - G.samples[0].t > 120) G.samples.shift();
+}
+
+var Mo = { on: false, vx: 0, vy: 0, last: 0 };
+function startMomentum(now) {
+  var s = G.samples;
+  if (s.length < 2 || now - s[s.length - 1].t > 60) return;
+  var sx = 0, sy = 0;
+  for (var i = 1; i < s.length; i++) { sx += s[i].x; sy += s[i].y; }
+  var span = Math.max(16, s[s.length - 1].t - s[0].t);
+  var vx = sx / span, vy = sy / span;           // wheel units per ms
+  if (Math.hypot(vx, vy) < 0.3) return;
+  var cap = 40;
+  Mo.vx = Math.max(-cap, Math.min(cap, vx)); Mo.vy = Math.max(-cap, Math.min(cap, vy));
+  Mo.on = true; Mo.last = now;
+}
+function stopMomentum() { Mo.on = false; }
+function momentumStep(now) {
+  if (!Mo.on) return;
+  var dt = Math.min(50, now - Mo.last);
+  Mo.last = now;
+  wheel.x += Mo.vx * dt; wheel.y += Mo.vy * dt;
+  var f = Math.exp(-dt / MOMENTUM_TAU);
+  Mo.vx *= f; Mo.vy *= f;
+  if (Math.hypot(Mo.vx, Mo.vy) < 0.02) Mo.on = false;
+}
+
+function padBase() {
+  return 0.3 * prefs.speed * Math.sqrt(srcW() * srcH()) / Math.sqrt(Math.max(1, L.sw * L.sh));
+}
+function padMove(dx, dy, dt) {
+  if (!dx && !dy) return;
+  var v = Math.hypot(dx, dy) / Math.max(4, dt);   // CSS px per ms
+  G.v = G.v ? G.v * 0.5 + v * 0.5 : v;
+  var s2 = G.v * G.v, acc = s2 / (s2 + 0.36);
+  var g = padBase() * (0.9 + 3.6 * acc);
+  var mx = dx * g, my = dy * g;
+  queueRel(mx, my);
+  var w = srcW(), h = srcH();
+  Cur.x = Math.max(0, Math.min(1, Cur.x + mx / w));
+  Cur.y = Math.max(0, Math.min(1, Cur.y + my / h));
+  Cur.local = performance.now();
+  followCursor();
+}
+function startPadDrag() {
+  clearTimers();
+  G.st = 'paddrag';
+  sendButton(0, 1);
+  haptic(8);
+}
+
+function onTouchUp(e, cancel) {
+  var p = G.pts.get(e.pointerId);
+  if (!p) return;
+  G.pts.delete(e.pointerId);
+  var n = G.pts.size, now = performance.now();
+  switch (G.st) {
+  case 'pending':
+    clearTimers(); hideHold();
+    if (cancel) break;
+    if (prefs.mode === 'touch') {
+      if (G.long) { clickAt(G.sx, G.sy, 1); ripple(G.sx, G.sy); }
+      else tapAt(G.sx, G.sy, now);
+    } else if (G.padSecond) {
+      G.padSecond = false;
+      if (now - G.t0 < TAP_MAX) { clickHere(0); clickHere(0); }
+      else clickHere(0);
+    } else if (now - G.t0 < TAP_MAX) {
+      G.padWait = true;
+      G.padT = setTimeout(function () { G.padWait = false; clickHere(0); }, PAD_TAP_WAIT);
+    }
+    break;
+  case 'drag':
+  case 'paddrag':
+    if (e.pointerId === G.main) { sendButton(0, 0); consumeMods(); G.st = 'done'; }
+    break;
+  case 'two':
+    if (!cancel && now - G.t2 < TWO_TAP_MAX) {
+      if (prefs.mode === 'touch') { clickAt(G.c0x, G.c0y, 1); ripple(G.c0x, G.c0y); }
+      else clickHere(1);
+    }
+    G.st = 'done';
+    break;
+  case 'scroll':
+    if (!cancel) startMomentum(now);
+    G.st = 'done';
+    break;
+  case 'pinch':
+    if (L.z < 1.06) resetZoom();
+    G.st = 'done';
+    break;
+  case 'three':
+    if (!cancel && !G.moved3 && now - G.t3 < THREE_TAP_MAX + 200) {
+      if (prefs.mode === 'touch') clickAt(G.sx, G.sy, 2); else clickHere(2);
+    }
+    G.st = 'done';
+    break;
+  }
+  if (n === 0) G.st = 'idle';
+}
+
+function tapAt(x, y, now) {
+  var lt = G.lastTap;
+  if (lt && now - lt.t < DBL_TIME && Math.hypot(x - lt.x, y - lt.y) < DBL_DIST) {
+    x = lt.x; y = lt.y;          // same spot, so the PC sees a double click
+    G.lastTap = null;
+  } else G.lastTap = { t: now, x: x, y: y };
+  clickAt(x, y, 0);
+  ripple(x, y);
+}
+
+// Mouse and pen: the picture is the screen.
+var BTN_BITS = [[1, 0], [2, 1], [4, 2], [8, 3], [16, 4]];
+function onMouse(e, kind) {
+  var n = norm(e.clientX, e.clientY);
+  queueAbs(n.x, n.y); setCurLocal(n.x, n.y);
+  var m = kind === 'cancel' ? 0 : (e.buttons | 0);
+  if (kind === 'up' && e.pointerType === 'pen') m &= ~1;
+  if (m !== mouseMask) {
+    var released = false;
+    for (var i = 0; i < BTN_BITS.length; i++) {
+      var bit = BTN_BITS[i][0];
+      if ((m & bit) !== (mouseMask & bit)) {
+        sendButton(BTN_BITS[i][1], (m & bit) ? 1 : 0);
+        if (!(m & bit)) released = true;
+      }
+    }
+    mouseMask = m;
+    if (released) consumeMods();
+  }
+}
+
+stage.addEventListener('pointerdown', function (e) {
+  e.preventDefault();
+  audioGesture();
+  barPoke();
+  if (e.pointerType === 'touch') { stage.classList.remove('mouse'); onTouchDown(e); }
+  else {
+    stage.classList.add('mouse');
+    try { stage.setPointerCapture(e.pointerId); } catch (err) {}
+    onMouse(e, 'down');
+  }
+});
+stage.addEventListener('pointermove', function (e) {
+  if (e.pointerType === 'touch') onTouchMove(e);
+  else { stage.classList.add('mouse'); onMouse(e, 'move'); }
+});
+stage.addEventListener('pointerup', function (e) {
+  audioGesture();
+  if (e.pointerType === 'touch') onTouchUp(e, false); else onMouse(e, 'up');
+});
+stage.addEventListener('pointercancel', function (e) {
+  if (e.pointerType === 'touch') onTouchUp(e, true); else onMouse(e, 'cancel');
+});
+stage.addEventListener('wheel', function (e) {
+  e.preventDefault();
+  var f = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 800 : 1.2;
+  var n = norm(e.clientX, e.clientY);
+  queueAbs(n.x, n.y); setCurLocal(n.x, n.y);
+  flushMoves();
+  wheel.y += -e.deltaY * f; wheel.x += e.deltaX * f;
+}, { passive: false });
+stage.addEventListener('mousedown', function (e) { e.preventDefault(); });
+stage.addEventListener('mouseup', function (e) { e.preventDefault(); });   // keeps Back/Forward buttons from navigating
+stage.addEventListener('touchstart', function (e) { e.preventDefault(); audioGesture(); }, { passive: false });
+stage.addEventListener('touchmove', function (e) { e.preventDefault(); }, { passive: false });
+stage.addEventListener('touchend', function (e) { e.preventDefault(); audioGesture(); }, { passive: false });
+document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+document.addEventListener('gesturestart', function (e) { e.preventDefault(); });
+document.addEventListener('dblclick', function (e) { e.preventDefault(); });
+document.addEventListener('touchmove', function (e) {
+  if (!e.target.closest || !e.target.closest('.sheet')) e.preventDefault();
+}, { passive: false });
+
+// ---------------------------------------------------------------- keyboard
+var CODE = {
+  Enter: 40, Escape: 41, Backspace: 42, Tab: 43, Space: 44, Minus: 45, Equal: 46,
+  BracketLeft: 47, BracketRight: 48, Backslash: 49, Semicolon: 51, Quote: 52, Backquote: 53,
+  Comma: 54, Period: 55, Slash: 56, CapsLock: 57, PrintScreen: 70, ScrollLock: 71, Pause: 72,
+  Insert: 73, Home: 74, PageUp: 75, Delete: 76, End: 77, PageDown: 78,
+  ArrowRight: 79, ArrowLeft: 80, ArrowDown: 81, ArrowUp: 82, NumLock: 83,
+  NumpadDivide: 84, NumpadMultiply: 85, NumpadSubtract: 86, NumpadAdd: 87, NumpadEnter: 88,
+  Numpad0: 98, NumpadDecimal: 99, IntlBackslash: 100, ContextMenu: 101, NumpadEqual: 103,
+  IntlRo: 135, KanaMode: 136, IntlYen: 137, Convert: 138, NonConvert: 139, Lang1: 144, Lang2: 145,
+  ControlLeft: 224, ShiftLeft: 225, AltLeft: 226, MetaLeft: 227, OSLeft: 227,
+  ControlRight: 228, ShiftRight: 229, AltRight: 230, MetaRight: 231, OSRight: 231,
+  AudioVolumeMute: 127, AudioVolumeUp: 128, AudioVolumeDown: 129, VolumeMute: 127, VolumeUp: 128, VolumeDown: 129,
+  MediaTrackNext: 258, MediaTrackPrevious: 259, MediaStop: 260, MediaPlayPause: 261,
+  BrowserSearch: 268, BrowserHome: 269, BrowserBack: 270, BrowserForward: 271, BrowserRefresh: 273
+};
+(function () {
+  var i;
+  for (i = 0; i < 26; i++) CODE['Key' + String.fromCharCode(65 + i)] = 4 + i;
+  for (i = 1; i <= 9; i++) { CODE['Digit' + i] = 29 + i; CODE['Numpad' + i] = 88 + i; }
+  CODE.Digit0 = 39;
+  for (i = 1; i <= 12; i++) CODE['F' + i] = 57 + i;
+  for (i = 13; i <= 24; i++) CODE['F' + i] = 91 + i;
+})();
+// For keyboards that leave KeyboardEvent.code empty (some Android ones).
+var KEYNAME = {
+  Backspace: 42, Enter: 40, Tab: 43, Escape: 41, Esc: 41, Delete: 76, Del: 76, Insert: 73,
+  ArrowLeft: 80, ArrowRight: 79, ArrowUp: 82, ArrowDown: 81, Left: 80, Right: 79, Up: 82, Down: 81,
+  Home: 74, End: 77, PageUp: 75, PageDown: 78
+};
+var SPECIAL = { 40: 1, 41: 1, 42: 1, 43: 1, 73: 1, 74: 1, 75: 1, 76: 1, 77: 1, 78: 1, 79: 1, 80: 1, 81: 1, 82: 1 };
+function isModHid(h) { return h >= 224 && h <= 231; }
+function hidOf(e) {
+  var h = CODE[e.code] || 0;
+  if (!h && e.key) h = KEYNAME[e.key] || 0;
+  if (prefs.cmdCtrl && (h === 227 || h === 231)) h = h === 227 ? 224 : 228;
+  return h;
+}
+function charHid(ch) {
+  var c = ch.charCodeAt(0);
+  if (c >= 97 && c <= 122) return { h: c - 93, s: false };
+  if (c >= 65 && c <= 90) return { h: c - 61, s: true };
+  if (c >= 49 && c <= 57) return { h: c - 19, s: false };
+  var t = { '0': 39, ' ': 44, '\n': 40, '\t': 43, '-': 45, '=': 46, '[': 47, ']': 48, '\\': 49, ';': 51, '\'': 52, '`': 53, ',': 54, '.': 55, '/': 56 };
+  return t[ch] ? { h: t[ch], s: false } : null;
+}
+
+// Sticky modifiers from the key bar: 0 off, 1 for the next key, 2 locked.
+// While on they are held down on the PC, so Ctrl+click and Shift+click work too.
+var MODHID = { ctrl: 224, alt: 226, shift: 225, win: 227 };
+var mods = { ctrl: 0, alt: 0, shift: 0, win: 0 }, modTapT = {};
+function setMod(name, v) {
+  var was = mods[name] > 0;
+  mods[name] = v;
+  if (was !== (v > 0)) sendKey(MODHID[name], v > 0 ? 1 : 0);
+  updateKeybar();
+}
+function tapMod(name) {
+  var now = performance.now(), dbl = now - (modTapT[name] || 0) < 380;
+  modTapT[name] = now;
+  if (mods[name] === 0) setMod(name, 1);
+  else if (mods[name] === 1) setMod(name, dbl ? 2 : 0);
+  else setMod(name, 0);
+}
+function consumeMods() {
+  for (var k in mods) if (mods[k] === 1) setMod(k, 0);
+}
+function anyCmdMod() { return mods.ctrl > 0 || mods.alt > 0 || mods.win > 0; }
+function heldByMods(h) {
+  for (var k in MODHID) if (MODHID[k] === h && mods[k] > 0) return true;
+  return false;
+}
+function combo(keys) {
+  var held = [];
+  for (var i = 0; i < keys.length - 1; i++) {
+    if (!heldByMods(keys[i])) { sendKey(keys[i], 1); held.push(keys[i]); }
+  }
+  tapKey(keys[keys.length - 1]);
+  for (var j = held.length - 1; j >= 0; j--) sendKey(held[j], 0);
+  consumeMods();
+}
+
+// Physical keyboards (focus not in the hidden text field): every key by its position.
+var physDown = {};
+document.addEventListener('keydown', function (e) {
+  if (e.target === kbd) return;
+  var tag = e.target && e.target.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT') return;
+  if (msgEl.classList.contains('show')) {
+    if (e.key === 'Escape') { e.preventDefault(); $('msgNo').click(); }
+    return;
+  }
+  audioGesture();
+  var h = hidOf(e);
+  e.preventDefault();
+  if (!h) {
+    if (e.key && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) { sendText(e.key); consumeMods(); }
+    return;
+  }
+  physDown[h] = 1;
+  sendKey(h, 1);
+}, true);
+document.addEventListener('keyup', function (e) {
+  if (e.target === kbd) return;
+  var tag = e.target && e.target.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT') return;
+  var h = hidOf(e);
+  if (!h) return;
+  e.preventDefault();
+  if (physDown[h]) { delete physDown[h]; sendKey(h, 0); if (!isModHid(h)) consumeMods(); }
+  // macOS and iPadOS skip keyup of letters pressed with Command.
+  if (e.key === 'Meta' || h === 227 || h === 231 || (prefs.cmdCtrl && (e.code === 'MetaLeft' || e.code === 'MetaRight'))) {
+    for (var k in physDown) if (!isModHid(+k)) { delete physDown[k]; sendKey(+k, 0); }
+  }
+}, true);
+window.addEventListener('blur', function () { releaseAll(); });
+
+// Soft keyboard: a hidden text field. What it holds is compared with what
+// it held before; removed characters become Backspace, new ones TEXT.
+// This works the same for plain typing, autocorrect, suggestions and IME.
+var SEED = '\n\n';
+var K = { open: false, last: SEED, composing: false, fn: false, kbDown: {}, keys: false, seenSoft: false };
+function kbdReset() {
+  kbd.value = SEED; K.last = SEED;
+  try { kbd.setSelectionRange(SEED.length, SEED.length); } catch (e) {}
+}
+function cpCount(s) { var n = 0; for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); if (c < 0xDC00 || c > 0xDFFF) n++; } return n; }
+function typeText(s) {
+  if (!s) return;
+  if (anyCmdMod()) {
+    // Ctrl/Alt/Win + letter must be real keys, not Unicode text.
+    for (var it = 0; it < s.length; it++) {
+      var ch = s[it], m = charHid(ch);
+      if (m) {
+        var shiftAdd = m.s && !mods.shift;
+        if (shiftAdd) sendKey(225, 1);
+        tapKey(m.h);
+        if (shiftAdd) sendKey(225, 0);
+      } else sendText(ch);
+    }
+    consumeMods();
+    return;
+  }
+  var parts = s.split('\n');
+  for (var i = 0; i < parts.length; i++) {
+    if (i > 0) tapKey(40);
+    if (parts[i]) sendText(parts[i]);
+  }
+  consumeMods();
+}
+function kbdDiff() {
+  var v = kbd.value, old = K.last;
+  if (v === old) return;
+  var p = 0, n = Math.min(v.length, old.length);
+  while (p < n && v.charCodeAt(p) === old.charCodeAt(p)) p++;
+  var s = 0;
+  while (s < n - p && v.charCodeAt(v.length - 1 - s) === old.charCodeAt(old.length - 1 - s)) s++;
+  var removed = old.slice(p, old.length - s), added = v.slice(p, v.length - s);
+  var del = cpCount(removed);
+  for (var i = 0; i < del; i++) tapKey(42);
+  if (del) consumeMods();
+  typeText(added);
+  K.last = v;
+  if (!K.composing && (v.length > 48 || v.slice(0, SEED.length) !== SEED)) kbdReset();
+}
+kbd.addEventListener('input', function () { kbdDiff(); });
+kbd.addEventListener('compositionstart', function () { K.composing = true; });
+kbd.addEventListener('compositionend', function () { K.composing = false; kbdDiff(); });
+kbd.addEventListener('keydown', function (e) {
+  if (e.isComposing || e.keyCode === 229) return;          // the IME owns this key
+  var h = hidOf(e);
+  if (!h) return;
+  if (isModHid(h)) {
+    if (!K.kbDown[h]) { K.kbDown[h] = 1; sendKey(h, 1); }
+    return;
+  }
+  var cmd = e.ctrlKey || e.altKey || e.metaKey || anyCmdMod();
+  if (SPECIAL[h] || (h >= 58 && h <= 69) || cmd) {
+    e.preventDefault();
+    tapKey(h);
+    consumeMods();
+  }
+});
+kbd.addEventListener('keyup', function (e) {
+  var h = hidOf(e);
+  if (h && K.kbDown[h]) {
+    delete K.kbDown[h]; sendKey(h, 0);
+    if (h === 227 || h === 231 || h === 224 || h === 228) kbdDiff();
+  }
+});
+kbd.addEventListener('focus', function () {
+  K.open = true; K.seenSoft = false; kbdReset();
+  hideBar(true);
+  applyKbdButton();
+  setTimeout(function () { layout(); placeKeybar(); placeHandle(); }, 50);
+  setTimeout(function () { layout(); placeKeybar(); placeHandle(); }, 400);
+});
+kbd.addEventListener('blur', function () {
+  K.open = false; K.seenSoft = false;
+  for (var h in K.kbDown) sendKey(+h, 0);
+  K.kbDown = {};
+  window.scrollTo(0, 0);
+  layout();
+  applyKbdButton();
+  setTimeout(placeHandle, 300);
+});
+function placeKeybar() {
+  var vv = window.visualViewport;
+  var bottom = vv ? vv.offsetTop + vv.height : window.innerHeight;
+  keybar.style.top = Math.max(0, bottom - keybar.offsetHeight) + 'px';
+  if (window.scrollY || window.scrollX) window.scrollTo(0, 0);
+}
+// Is the soft keyboard on screen? iPadOS can hide it with its own key
+// while the text box keeps the focus: then it counts as closed. With a
+// hardware keyboard the view never shrinks and the focus is all there is.
+function softShrunk() {
+  var vv = window.visualViewport;
+  return !!(vv && vv.height < window.innerHeight - 60);
+}
+function keyboardUp() {
+  if (!K.open) return false;
+  if (softShrunk()) return true;
+  return !K.seenSoft;
+}
+function setKeys(on) {
+  K.keys = on; store('keys', on ? '1' : '0');
+  if (!on) { keyRelease(); consumeMods(); }
+  keybar.classList.toggle('show', on);
+  var b = $('fKeys');
+  b.classList.toggle('on', on);
+  b.setAttribute('aria-label', on ? 'Hide special keys' : 'Show special keys');
+  placeKeybar(); layout(); placeHandle();
+}
+function toggleKeyboard(wasUp) {
+  closeSheets();
+  if (wasUp) { kbd.blur(); return; }
+  if (K.open) kbd.blur(); // focused but hidden: focus again to bring it back
+  kbdReset();
+  kbd.focus({ preventScroll: true });
+}
+
+// Key bar: buttons must not take the focus, or the soft keyboard closes.
+(function () {
+  var f1 = $('krF1'), f2 = $('krF2');
+  for (var i = 1; i <= 12; i++) {
+    var b = document.createElement('button');
+    b.className = 'k'; b.type = 'button'; b.textContent = 'F' + i; b.setAttribute('data-hid', String(57 + i));
+    (i <= 6 ? f1 : f2).appendChild(b);
+  }
+})();
+var repeatT = 0, repeatI = 0, keyDownBtn = null;
+function keyRelease() {
+  clearTimeout(repeatT); clearInterval(repeatI);
+  if (keyDownBtn) {
+    var h = +keyDownBtn.getAttribute('data-hid');
+    keyDownBtn.classList.remove('down');
+    keyDownBtn = null;
+    sendKey(h, 0);
+    consumeMods();
+  }
+}
+keybar.addEventListener('touchstart', function (e) { e.preventDefault(); }, { passive: false });
+keybar.addEventListener('mousedown', function (e) { e.preventDefault(); });
+keybar.addEventListener('pointerdown', function (e) {
+  e.preventDefault();
+  var b = e.target.closest ? e.target.closest('.k') : null;
+  if (!b) return;
+  var mod = b.getAttribute('data-mod'), act = b.getAttribute('data-act'), hid = b.getAttribute('data-hid');
+  if (mod) { tapMod(mod); return; }
+  if (act === 'hide') { setKeys(false); return; }
+  if (act === 'fn') {
+    K.fn = !K.fn;
+    $('krNav').hidden = K.fn; $('krF1').hidden = !K.fn; $('krF2').hidden = !K.fn;
+    updateKeybar(); placeKeybar(); layout();
+    return;
+  }
+  if (hid) {
+    keyRelease();
+    keyDownBtn = b; b.classList.add('down');
+    var h = +hid;
+    sendKey(h, 1);
+    repeatT = setTimeout(function () {
+      repeatI = setInterval(function () { if (keyDownBtn === b) sendKey(h, 1); }, 55);
+    }, 420);
+  }
+});
+keybar.addEventListener('pointerup', keyRelease);
+keybar.addEventListener('pointercancel', keyRelease);
+keybar.addEventListener('pointerleave', function (e) { if (e.pointerType !== 'touch') keyRelease(); });
+function updateKeybar() {
+  var bs = keybar.querySelectorAll('[data-mod]');
+  for (var i = 0; i < bs.length; i++) {
+    var s = mods[bs[i].getAttribute('data-mod')];
+    bs[i].classList.toggle('on', s === 1);
+    bs[i].classList.toggle('lock', s === 2);
+  }
+  var fn = keybar.querySelector('[data-act="fn"]');
+  if (fn) fn.classList.toggle('on', K.fn);
+}
+
+// ---------------------------------------------------------------- shortcuts
+var C_ = 224, S_ = 225, A_ = 226, W_ = 227;
+var SHORTCUTS = [
+  { g: 'edit', n: 'Copy', k: 'Ctrl+C', keys: [C_, 6] },
+  { g: 'edit', n: 'Paste', k: 'Ctrl+V', keys: [C_, 25] },
+  { g: 'edit', n: 'Cut', k: 'Ctrl+X', keys: [C_, 27] },
+  { g: 'edit', n: 'Undo', k: 'Ctrl+Z', keys: [C_, 29], stay: true },
+  { g: 'edit', n: 'Redo', k: 'Ctrl+Y', keys: [C_, 28], stay: true },
+  { g: 'edit', n: 'Select all', k: 'Ctrl+A', keys: [C_, 4] },
+  { g: 'edit', n: 'Find', k: 'Ctrl+F', keys: [C_, 9] },
+  { g: 'edit', n: 'Save', k: 'Ctrl+S', keys: [C_, 22] },
+  { g: 'edit', n: 'Enter', k: 'Enter', keys: [40], stay: true },
+  { g: 'edit', n: 'Escape', k: 'Esc', keys: [41], stay: true },
+  { g: 'win', n: 'Switch app', k: 'Hold, slide', alttab: true },
+  { g: 'win', n: 'Task view', k: 'Win+Tab', keys: [W_, 43] },
+  { g: 'win', n: 'Start', k: 'Win', keys: [W_] },
+  { g: 'win', n: 'Desktop', k: 'Win+D', keys: [W_, 7] },
+  { g: 'win', n: 'Snap left', k: 'Win+Left', keys: [W_, 80], stay: true },
+  { g: 'win', n: 'Snap right', k: 'Win+Right', keys: [W_, 79], stay: true },
+  { g: 'win', n: 'Maximize', k: 'Win+Up', keys: [W_, 82], stay: true },
+  { g: 'win', n: 'Minimize', k: 'Win+Down', keys: [W_, 81], stay: true },
+  { g: 'win', n: 'Screenshot', k: 'Win+Shift+S', keys: [W_, S_, 22] },
+  { g: 'win', n: 'Task Manager', k: 'Ctrl+Shift+Esc', keys: [C_, S_, 41] },
+  { g: 'win', n: 'Close window', k: 'Alt+F4', keys: [A_, 61], confirm: 'Close the active window on the PC?', yes: 'Close' },
+  { g: 'win', n: 'Lock PC', k: 'Win+L', keys: [W_, 15], confirm: 'Lock the PC? You will need its password to unlock it.', yes: 'Lock' },
+  { g: 'media', n: 'Play / Pause', k: 'Media', keys: [261], stay: true },
+  { g: 'media', n: 'Volume down', k: 'Media', keys: [129], stay: true },
+  { g: 'media', n: 'Volume up', k: 'Media', keys: [128], stay: true },
+  { g: 'media', n: 'Mute', k: 'Media', keys: [127], stay: true },
+  { g: 'media', n: 'Previous', k: 'Media', keys: [259], stay: true },
+  { g: 'media', n: 'Next', k: 'Media', keys: [258], stay: true },
+  { g: 'media', n: 'Back', k: 'Browser key', keys: [270], stay: true },
+  { g: 'media', n: 'Forward', k: 'Browser key', keys: [271], stay: true },
+  { g: 'media', n: 'Refresh', k: 'F5', keys: [62], stay: true },
+  { g: 'media', n: 'New tab', k: 'Ctrl+T', keys: [C_, 23] },
+  { g: 'media', n: 'Close tab', k: 'Ctrl+W', keys: [C_, 26], stay: true },
+  { g: 'media', n: 'Next tab', k: 'Ctrl+Tab', keys: [C_, 43], stay: true }
+];
+(function () {
+  SHORTCUTS.forEach(function (s) {
+    var grid = shSheet.querySelector('[data-group="' + s.g + '"]');
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'tile' + (s.confirm ? ' warn' : '');
+    var t = document.createElement('b'); t.textContent = s.n;
+    var k = document.createElement('small'); k.textContent = s.k;
+    b.appendChild(t); b.appendChild(k);
+    grid.appendChild(b);
+    if (s.alttab) { altTabTile(b); return; }
+    b.addEventListener('click', function () {
+      if (s.confirm) {
+        closeSheets();
+        dialog(s.n, s.confirm, s.yes, 'Cancel', function () { combo(s.keys); }, null, true);
+        return;
+      }
+      combo(s.keys);
+      haptic(6);
+      if (!s.stay) closeSheets();
+    });
+  });
+})();
+// Alt+Tab: press = Alt down + Tab. Keep holding and slide sideways to step
+// through windows; lift to pick. A quick tap swaps to the previous window.
+function altTabTile(b) {
+  var active = false, startX = 0, steps = 0, pid = -1;
+  b.style.touchAction = 'none';
+  b.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    if (active) return;
+    active = true; pid = e.pointerId; startX = e.clientX; steps = 0;
+    try { b.setPointerCapture(e.pointerId); } catch (err) {}
+    b.classList.add('held');
+    if (!mods.alt) sendKey(A_, 1);
+    tapKey(43);
+    haptic(6);
+  });
+  b.addEventListener('pointermove', function (e) {
+    if (!active || e.pointerId !== pid) return;
+    var want = Math.round((e.clientX - startX) / 44);
+    while (steps < want) { tapKey(43); steps++; haptic(4); }
+    while (steps > want) { sendKey(S_, 1); tapKey(43); sendKey(S_, 0); steps--; haptic(4); }
+  });
+  function end(e) {
+    if (!active || e.pointerId !== pid) return;
+    active = false;
+    b.classList.remove('held');
+    if (!mods.alt) sendKey(A_, 0);
+    consumeMods();
+    closeSheets();
+  }
+  b.addEventListener('pointerup', end);
+  b.addEventListener('pointercancel', end);
+}
+
+// ---------------------------------------------------------------- toolbar and sheets
+var barTimer = 0;
+function showBar() {
+  if (K.open) return;
+  bar.classList.remove('hide');
+  handle.classList.add('hide');
+  armBarHide(4000);
+}
+function hideBar(force) {
+  if (!force && sheetOpen()) return;
+  clearTimeout(barTimer);
+  bar.classList.add('hide');
+  handle.classList.remove('hide');
+}
+function armBarHide(ms) {
+  clearTimeout(barTimer);
+  barTimer = setTimeout(function () { hideBar(false); }, ms);
+}
+function barPoke() { if (!bar.classList.contains('hide') && !sheetOpen()) armBarHide(1500); }
+function sheetOpen() { return !shSheet.classList.contains('hide') || !setSheet.classList.contains('hide'); }
+function openSheet(s) {
+  var other = s === shSheet ? setSheet : shSheet;
+  other.classList.add('hide');
+  if (!s.classList.contains('hide')) { closeSheets(); return; }
+  if (K.open) kbd.blur();
+  s.classList.remove('hide');
+  s.scrollTop = 0;
+  scrim.classList.add('show');
+  clearTimeout(barTimer);
+  bar.classList.add('hide');
+  handle.classList.add('hide');
+}
+function closeSheets() {
+  var was = sheetOpen();
+  shSheet.classList.add('hide'); setSheet.classList.add('hide');
+  scrim.classList.remove('show');
+  if (was) hideBar(true);
+}
+scrim.addEventListener('pointerdown', function (e) { e.preventDefault(); closeSheets(); });
+bar.addEventListener('pointerdown', function () { armBarHide(4000); });
+
+// The floating group (mode, keyboard, more): a tap on a button acts, a drag
+// anywhere on it moves it; it stays above the soft keyboard.
+var placeHandle = function () {};
+(function () {
+  var pos = (load('handle') || '').split(',');
+  var hx = num(pos[0], 0.95), hy = num(pos[1], 0.4);
+  var drag = null, suppress = 0, kbdWasUp = false;
+  function area() {
+    var vv = window.visualViewport;
+    return vv ? { x: vv.offsetLeft, y: vv.offsetTop, w: vv.width, h: vv.height }
+              : { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight };
+  }
+  function place() {
+    var a = area(), w = handle.offsetWidth || 48, h = handle.offsetHeight || 136, m = 6;
+    var kb = K.keys && keybar.offsetHeight ? keybar.offsetHeight : 0;
+    var x = a.x + hx * a.w - w / 2, y = a.y + hy * a.h - h / 2;
+    x = Math.max(a.x + m, Math.min(a.x + a.w - w - m, x));
+    y = Math.max(a.y + m, Math.min(a.y + a.h - kb - h - m, y));
+    handle.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+  }
+  placeHandle = place;
+  place();
+  window.addEventListener('resize', place);
+  if (window.visualViewport) {
+    visualViewport.addEventListener('resize', place);
+    visualViewport.addEventListener('scroll', place);
+  }
+  // Keep the text box focused while the keyboard is open (desktop mice).
+  handle.addEventListener('mousedown', function (e) { e.preventDefault(); });
+  handle.addEventListener('pointerdown', function (e) {
+    audioGesture();
+    kbdWasUp = keyboardUp();
+    drag = { x: e.clientX, y: e.clientY, moved: false, id: e.pointerId };
+    try { handle.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  handle.addEventListener('pointermove', function (e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 8) return;
+    drag.moved = true;
+    handle.classList.add('dragging');
+    var a = area();
+    hx = (e.clientX - a.x) / a.w; hy = (e.clientY - a.y) / a.h;
+    hx = Math.max(0, Math.min(1, hx)); hy = Math.max(0, Math.min(1, hy));
+    place();
+  });
+  function up(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    var d = drag; drag = null;
+    handle.classList.remove('dragging');
+    if (d.moved) { suppress = performance.now(); store('handle', hx.toFixed(3) + ',' + hy.toFixed(3)); }
+  }
+  handle.addEventListener('pointerup', up);
+  handle.addEventListener('pointercancel', function () { drag = null; handle.classList.remove('dragging'); });
+  // Actions run on click: iOS opens the soft keyboard only from a real tap.
+  function act(id, fn) {
+    $(id).addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (performance.now() - suppress < 350) return; // that was a drag
+      fn();
+    });
+  }
+  act('fMode', function () { setMode(prefs.mode === 'touch' ? 'trackpad' : 'touch'); });
+  // Decide by the state at touch-down: if tapping blurred the text box
+  // first, the tap still means "close", not "open again".
+  act('fKbd', function () { toggleKeyboard(kbdWasUp); applyKbdButton(); });
+  act('fKeys', function () { setKeys(!K.keys); });
+  act('fMore', function () { showBar(); });
+})();
+function applyKbdButton() {
+  var b = $('fKbd');
+  var up = keyboardUp();
+  b.classList.toggle('on', up);
+  b.setAttribute('aria-label', up ? 'Close keyboard' : 'Open keyboard');
+}
+
+function applyMode() {
+  var b = $('bMode');
+  b.classList.toggle('on', prefs.mode === 'trackpad');
+  b.setAttribute('aria-label', prefs.mode === 'touch' ? 'Switch to trackpad mode' : 'Switch to touch mode');
+  var f = $('fMode');
+  f.classList.toggle('on', prefs.mode === 'trackpad');
+  f.setAttribute('aria-label', b.getAttribute('aria-label'));
+  segSet($('segMode'), prefs.mode);
+}
+function setMode(m) {
+  if (m === prefs.mode) return;
+  cancelGesture();
+  prefs.mode = m; store('mode', m);
+  applyMode();
+  toast(m === 'touch' ? 'Touch mode: tap where you want to click' : 'Trackpad mode: move the pointer like on a laptop', 2200);
+}
+$('bMode').addEventListener('click', function () { setMode(prefs.mode === 'touch' ? 'trackpad' : 'touch'); armBarHide(2500); });
+$('bKbd').addEventListener('click', function () { toggleKeyboard(keyboardUp()); });
+$('bKeys').addEventListener('click', function () { openSheet(shSheet); });
+$('bSet').addEventListener('click', function () { openSheet(setSheet); });
+$('bSound').addEventListener('click', function () {
+  if (A.want) audioOff(); else audioOn();
+  armBarHide(2500);
+});
+
+function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+function fsSupported() {
+  var d = document.documentElement;
+  return !!(d.requestFullscreen || d.webkitRequestFullscreen) && document.fullscreenEnabled !== false;
+}
+function applyFs() { $('bFull').classList.toggle('on', !!fsElement()); }
+$('bFull').addEventListener('click', function () {
+  if (fsElement()) {
+    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    return;
+  }
+  if (fsSupported()) {
+    var d = document.documentElement, r;
+    try { r = (d.requestFullscreen || d.webkitRequestFullscreen).call(d, { navigationUI: 'hide' }); } catch (e) { r = null; }
+    if (r && r.catch) r.catch(function () { fsTip(); });
+  } else fsTip();
+});
+function fsTip() {
+  if (STANDALONE) { toast('Already running full screen'); return; }
+  if (IS_IOS) dialog('Full screen', 'This browser does not allow full screen pages here. Use its share button, then "Add to Home Screen", and open ' + APP + ' from the new icon: it starts full screen and reconnects by itself.', 'OK', null);
+  else toast('This browser does not allow full screen');
+}
+document.addEventListener('fullscreenchange', applyFs);
+document.addEventListener('webkitfullscreenchange', applyFs);
+if (STANDALONE) $('bFull').style.display = 'none';
+
+// Settings sheet
+function segSet(seg, v) {
+  var bs = seg.querySelectorAll('button');
+  for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('on', bs[i].getAttribute('data-v') === v);
+}
+$('segMode').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (b) setMode(b.getAttribute('data-v'));
+});
+$('segQuality').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  prefs.quality = b.getAttribute('data-v'); store('quality', prefs.quality);
+  segSet($('segQuality'), prefs.quality);
+  sendJSON({ type: 'config', quality: prefs.quality });
+});
+function bindSwitch(id, key, store_key, after) {
+  var el = $(id);
+  el.classList.toggle('on', !!prefs[key]);
+  el.addEventListener('click', function () {
+    prefs[key] = !prefs[key]; store(store_key, prefs[key] ? '1' : '0');
+    el.classList.toggle('on', prefs[key]);
+    if (after) after();
+  });
+}
+bindSwitch('swNatural', 'natural', 'natural');
+bindSwitch('swCmd', 'cmdCtrl', 'cmdctrl');
+bindSwitch('swStats', 'stats', 'stats', function () { statsEl.hidden = !prefs.stats; updateStats(); });
+statsEl.hidden = !prefs.stats;
+var speedEl = $('speed');
+speedEl.value = String(prefs.speed);
+speedEl.addEventListener('input', function () { prefs.speed = num(speedEl.value, 1); store('speed', prefs.speed); });
+segSet($('segQuality'), prefs.quality);
+
+var monitors = [], curMonitor = -1, hostName = '';
+function renderMonitors() {
+  var list = $('monList');
+  list.textContent = '';
+  if (!monitors.length) {
+    var p = document.createElement('div'); p.className = 'foot'; p.textContent = 'No monitor list yet';
+    list.appendChild(p); return;
+  }
+  monitors.forEach(function (m) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = m.id === curMonitor ? 'on' : '';
+    var s = document.createElement('span'); s.textContent = m.name || ('Display ' + (m.id + 1));
+    var t = document.createElement('small'); t.textContent = m.primary ? 'Primary' : '';
+    t.style.color = 'var(--muted)';
+    b.appendChild(s); b.appendChild(t);
+    b.addEventListener('click', function () {
+      curMonitor = m.id; renderMonitors();
+      sendJSON({ type: 'config', monitor: m.id });
+    });
+    list.appendChild(b);
+  });
+}
+renderMonitors();
+function setFoot() { $('foot').textContent = APP + ' @VERSION@' + (hostName ? '  \u00b7  ' + hostName : ''); }
+
+// ---------------------------------------------------------------- sound
+var AC = window.AudioContext || window.webkitAudioContext;
+var A = { want: prefs.sound, ctx: null, gain: null, el: null, next: 0, rate: 1, have: false };
+var A_PRE = 0.06, A_TARGET = 0.07, A_MAX = 0.3, A_DEV = 0.02, A_GAIN = 0.5, A_SMOOTH = 0.05;
+
+function applySoundBtn() {
+  var b = $('bSound');
+  b.classList.toggle('on', A.want);
+  b.setAttribute('aria-label', A.want ? 'Sound off' : 'Sound on');
+}
+function audioBuild() {
+  if (A.ctx || !AC) return;
+  var c;
+  try { c = new AC({ sampleRate: 48000, latencyHint: 'interactive' }); } catch (e) {
+    try { c = new AC(); } catch (e2) { return; }
+  }
+  A.ctx = c;
+  A.gain = c.createGain();
+  if (IS_IOS && c.createMediaStreamDestination) {
+    // Through a media element, iOS plays it even with the silent switch on.
+    var dest = c.createMediaStreamDestination();
+    A.gain.connect(dest);
+    A.el = document.createElement('audio');
+    A.el.setAttribute('playsinline', '');
+    A.el.srcObject = dest.stream;
+    var p = A.el.play(); if (p && p.catch) p.catch(function () {});
+  } else A.gain.connect(c.destination);
+  A.have = false; A.rate = 1;
+  c.onstatechange = function () {
+    if (A.ctx === c && A.want && c.state !== 'running' && c.state !== 'closed') audioResume();
+    if (A.ctx === c && c.state === 'running') sendJSON({ type: 'config', audio: true });
+  };
+  audioResume();
+}
+function audioResume() {
+  if (!A.ctx || !A.want) return;
+  if (A.ctx.state !== 'running' && A.ctx.state !== 'closed') {
+    try { var r = A.ctx.resume(); if (r && r.catch) r.catch(function () {}); } catch (e) {}
+  }
+  if (A.el && A.el.paused) { var p = A.el.play(); if (p && p.catch) p.catch(function () {}); }
+}
+// Browsers start sound only inside a user action; every touch tries.
+function audioGesture() {
+  if (!A.want) return;
+  if (!A.ctx) audioBuild(); else audioResume();
+}
+function audioOn() {
+  if (!AC) { toast('This browser cannot play sound'); return; }
+  A.want = true; prefs.sound = true; store('sound', '1');
+  audioBuild(); audioResume();
+  applySoundBtn();
+  sendJSON({ type: 'config', audio: true });
+}
+function audioOff() {
+  A.want = false; prefs.sound = false; store('sound', '0');
+  sendJSON({ type: 'config', audio: false });
+  if (A.ctx) { A.ctx.onstatechange = null; try { A.ctx.close(); } catch (e) {} }
+  if (A.el) { try { A.el.pause(); A.el.srcObject = null; } catch (e) {} }
+  A.ctx = null; A.gain = null; A.el = null; A.have = false;
+  applySoundBtn();
+}
+function onAudio(u8) {
+  var c = A.ctx;
+  if (!c || c.state !== 'running') return;
+  var frames = (u8.length - 1) >> 2;
+  if (frames <= 0) return;
+  var buf = c.createBuffer(2, frames, 48000);
+  var l = buf.getChannelData(0), r = buf.getChannelData(1);
+  var dv = new DataView(u8.buffer, u8.byteOffset + 1, frames * 4);
+  for (var i = 0, o = 0; i < frames; i++, o += 4) {
+    l[i] = dv.getInt16(o, true) / 32768;
+    r[i] = dv.getInt16(o + 2, true) / 32768;
+  }
+  var now = c.currentTime, buffered = Math.max(0, A.next - now);
+  if (!A.have) { A.next = now + A_PRE; buffered = A_PRE; A.have = true; }
+  else if (A.next < now || buffered > A_MAX) { A.next = now + A_TARGET; A.rate = 1; buffered = A_TARGET; }
+  var target = 1 + (buffered - A_TARGET) * A_GAIN;
+  target = Math.max(1 - A_DEV, Math.min(1 + A_DEV, target));
+  A.rate += (target - A.rate) * A_SMOOTH;
+  var src = c.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = A.rate;
+  src.connect(A.gain);
+  src.start(A.next);
+  A.next += buf.duration / A.rate;
+}
+
+// ---------------------------------------------------------------- connection
+var sockId = 0, attempt = 0, retryTimer = 0, pingTimer = 0, byeReason = '', halted = false;
+var BACKOFF = [400, 800, 1500, 3000, 5000, 8000];
+
+function fatal(title, text) {
+  halted = true;
+  clearTimeout(retryTimer);
+  if (ws) { try { ws.close(); } catch (e) {} }
+  setPill(title, 'err');
+  dialog(title, text, 'Try again', null, function () { halted = false; attempt = 0; connectNow(); });
+}
+function connectNow() {
+  if (halted) return;
+  clearTimeout(retryTimer);
+  if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+  connect();
+}
+function connect() {
+  var id = ++sockId;
+  setPill(attempt ? 'Reconnecting' : 'Connecting', 'busy');
+  var s;
+  try {
+    s = new WebSocket((location.protocol === 'https:' ? 'wss:' : 'ws:') + '//' + location.host + '/ws');
+  } catch (e) { lost(id, false); return; }
+  s.binaryType = 'arraybuffer';
+  ws = s;
+  var opened = false;
+  var to = setTimeout(function () {
+    if (id === sockId && !opened) { try { s.close(); } catch (e) {} lost(id, false); }
+  }, 6000);
+  s.onopen = function () {
+    if (id !== sockId) return;
+    opened = true; clearTimeout(to);
+    onOpen();
+  };
+  s.onmessage = function (ev) { if (id === sockId) onMessage(ev.data); };
+  s.onclose = function () { clearTimeout(to); lost(id, opened); };
+  s.onerror = function () {};
+}
+function onOpen() {
+  connected = true; attempt = 0; byeReason = '';
+  setPill('Connected', 'ok', 1200);
+  lastView = '';
+  sendView(true);
+  sendJSON({ type: 'config', quality: prefs.quality, audio: !!(A.want && A.ctx && A.ctx.state === 'running') });
+  clearInterval(pingTimer);
+  ping();
+  pingTimer = setInterval(ping, 1000);
+}
+function ping() { sendJSON({ type: 'ping', t: Math.round(performance.now()) }); }
+function lost(id, wasOpen) {
+  if (id !== sockId) return;
+  sockId++;
+  ws = null;
+  var was = connected;
+  connected = false;
+  clearInterval(pingTimer);
+  if (was) { cancelGesture(); physDown = {}; mouseMask = 0; for (var k in mods) mods[k] = 0; updateKeybar(); }
+  if (halted) return;
+  if (byeReason === 'full') {
+    fatal('Too many devices', 'The PC already serves as many devices as it allows. Close it on another device and try again.');
+    return;
+  }
+  schedule();
+}
+function schedule() {
+  if (halted) return;
+  var delay = BACKOFF[Math.min(attempt, BACKOFF.length - 1)];
+  attempt++;
+  var text = byeReason === 'quit' ? 'PC app closed, retrying' : (attempt > 3 ? 'Cannot reach the PC, retrying' : 'Reconnecting');
+  setPill(text, attempt > 3 ? 'err' : 'busy');
+  clearTimeout(retryTimer);
+  retryTimer = setTimeout(function () { if (!document.hidden) connect(); }, delay);
+}
+pill.addEventListener('click', function () { if (!connected && !halted) { attempt = 0; connectNow(); } });
+window.addEventListener('online', function () { if (!connected) { attempt = 0; connectNow(); } });
+window.addEventListener('pagehide', function () {
+  sendBin(new Uint8Array([0x16]));
+  if (ws) { try { ws.close(); } catch (e) {} }
+});
+window.addEventListener('pageshow', function (e) { if (e.persisted && !connected) { attempt = 0; connectNow(); } });
+
+function onMessage(d) {
+  if (typeof d === 'string') {
+    var m;
+    try { m = JSON.parse(d); } catch (e) { return; }
+    if (!m || typeof m.type !== 'string') return;
+    switch (m.type) {
+    case 'hello':
+      hostName = m.host || '';
+      document.title = hostName ? hostName + ' - ' + APP : APP;
+      setFoot();
+      if (m.monitors) { monitors = m.monitors; curMonitor = m.monitor; renderMonitors(); }
+      break;
+    case 'monitors':
+      monitors = m.monitors || []; curMonitor = m.monitor; renderMonitors();
+      break;
+    case 'stream': onStream(m); break;
+    case 'stats': srvStats.fps = m.fps; srvStats.kbps = m.kbps; break;
+    case 'pong': onPong(m); break;
+    case 'bye': byeReason = m.reason || ''; break;
+    }
+    return;
+  }
+  var u8 = new Uint8Array(d);
+  if (!u8.length) return;
+  switch (u8[0]) {
+  case 0x01:
+    if (u8.length > 5) onInit(new DataView(d).getUint32(1, true), u8.subarray(5));
+    break;
+  case 0x02: onFrame(u8); break;
+  case 0x03: onAudio(u8); break;
+  case 0x04: onCursorPos(u8); break;
+  case 0x05: onCursorShape(u8); break;
+  }
+}
+
+// ---------------------------------------------------------------- frame loop
+function frame(now) {
+  requestAnimationFrame(frame);
+  momentumStep(now);
+  flushInput();
+  liveTick();
+  renderView();
+  renderCursor();
+}
+
+// ---------------------------------------------------------------- start
+applyMode();
+if (load('keys') === '1') setKeys(true);
+applySoundBtn();
+applyFs();
+setFoot();
+updateKeybar();
+layout();
+requestAnimationFrame(frame);
+connect();
+if (load('seen') !== '1') {
+  store('seen', '1');
+  showBar();
+  setTimeout(function () { toast('Tap the dot or swipe up from the bottom edge for controls', 3600); }, 600);
+}
+})();
+</script>
+</body>
+</html>
